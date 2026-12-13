@@ -313,6 +313,29 @@ kbd {
 #scope::before { left: 50%; top: 0; width: 1px; height: 100%; }
 #scope::after { top: 50%; left: 0; height: 1px; width: 100%; }
 
+#keyhole {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: #05060a;
+}
+
+#keyhole::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 18px;
+  width: 10px;
+  height: 34px;
+  background: #05060a;
+  clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+}
+
 #banner {
   position: absolute;
   left: 50%;
