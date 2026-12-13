@@ -1,7 +1,7 @@
 export const weapons = [
   {
     id: "knife",
-    name: "Bayonet",
+    name: "Karambit",
     kind: "melee",
     auto: false,
     damage: 52,

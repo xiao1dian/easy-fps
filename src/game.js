@@ -300,8 +300,43 @@ function createViewModel(weaponId, skin) {
   if (weaponId !== "knife") addBox(group, 0.08, 0.08, 0.26, sleeve, 0.14, -0.11, 0.24);
 
   if (weaponId === "knife") {
-    addBox(group, 0.025, 0.05, 0.34, steel, 0.04, -0.02, -0.08);
-    addBox(group, 0.04, 0.05, 0.12, accent, 0.04, -0.03, 0.14);
+    const crystal = crystalMaterial();
+    const ice = crystalMaterial();
+    ice.color.set("#e7fbff");
+    ice.emissive.set("#b7e6ff");
+    const matter = darkMatterMaterial();
+    const knife = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.006, 6, 16), crystal);
+    ring.position.set(0.07, -0.07, 0.02);
+    knife.add(ring);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.07, 6), matter);
+    handle.position.set(0.07, -0.02, 0.0);
+    knife.add(handle);
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.004, 4, 22, Math.PI * 0.95), ice);
+    edge.position.set(-0.02, 0.04, -0.04);
+    edge.rotation.z = 0.55;
+    knife.add(edge);
+    const arc = Math.PI * 0.95;
+    const radius = 0.11;
+    const twist = 0.55;
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i / 7) * arc;
+      const lx = Math.cos(ang) * radius;
+      const ly = Math.sin(ang) * radius;
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.016 - (i / 7) * 0.006, 0), i % 2 ? ice : crystal);
+      gem.position.set(
+        -0.02 + lx * Math.cos(twist) - ly * Math.sin(twist),
+        0.04 + lx * Math.sin(twist) + ly * Math.cos(twist),
+        -0.04
+      );
+      gem.rotation.set(0.5, ang, twist + ang);
+      knife.add(gem);
+    }
+    knife.position.set(0.04, -0.08, -0.06);
+    knife.scale.setScalar(1.4);
+    group.add(knife);
+    group.userData.blade = knife;
+    addCrystalAura(knife, { length: 0.14, centerZ: -0.02, rings: 3, count: 6, scale: 0.42 });
   } else if (weaponId === "pistol") {
     addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
@@ -464,6 +499,8 @@ export class Game {
     this.aimToggle = false;
     this.scopeBreak = false;
     this.inspect = 0;
+    this.inspectDur = 2.6;
+    this.slash = 0;
     this.held = false;
     this.scene = null;
     this.solids = [];
@@ -766,6 +803,7 @@ export class Game {
     player.grace = Math.max(0, player.grace - dt);
     player.sinceShot += dt;
     this.inspect = Math.max(0, this.inspect - dt);
+    this.slash = Math.max(0, this.slash - dt);
     player.hurt = Math.max(0, player.hurt - dt);
     player.recoil = Math.max(0, player.recoil - dt * (this.lmb ? 0.16 : 0.9));
     player.kick = Math.max(0, player.kick - dt * 4.8);
@@ -896,7 +934,7 @@ export class Game {
     this.viewRoot.rotation.y = 0;
     this.viewRoot.rotation.z = sliding ? 0.14 : 0;
     if (weapon.id === "sniper" && this.inspect > 0) {
-      const t = 1 - this.inspect / 2.6;
+      const t = 1 - this.inspect / this.inspectDur;
       const rise = t < 0.2 ? t / 0.2 : t > 0.78 ? (1 - t) / 0.22 : 1;
       const spin = t < 0.2 ? 0 : t > 0.78 ? 1 - (t - 0.78) / 0.22 : (t - 0.2) / 0.58;
       this.viewRoot.rotation.z += rise * 1.05;
@@ -905,9 +943,24 @@ export class Game {
       this.viewRoot.position.z += rise * 0.1;
       this.viewRoot.position.x -= rise * 0.05;
     }
+    const blade = this.viewModels[this.weaponIndex].userData.blade;
+    if (blade && weapon.id === "knife") {
+      if (this.inspect > 0) {
+        const t = 1 - this.inspect / this.inspectDur;
+        const rise = Math.sin(Math.min(1, t) * Math.PI);
+        blade.rotation.z = t * Math.PI * 8;
+        this.viewRoot.position.y += rise * 0.05;
+        this.viewRoot.position.z += rise * 0.08;
+      } else if (this.slash > 0) {
+        const u = 1 - this.slash / 0.34;
+        blade.rotation.z = Math.sin(u * Math.PI) * 2.5;
+      } else {
+        blade.rotation.z = 0;
+      }
+    }
     if (sliding) this.viewRoot.position.y -= 0.05;
     this.viewRoot.visible = !sniperScope && player.alive;
-    if (weapon.id === "sniper") {
+    if (weapon.id === "sniper" || weapon.id === "knife") {
       const time = performance.now() / 1000;
       const pulse = (this.inspect > 0 ? 1.35 : 0.7) + Math.sin(time * 6) * 0.3;
       this.viewModels[this.weaponIndex].traverse((obj) => {
@@ -1043,6 +1096,43 @@ export class Game {
     if (dist >= weapon.falloffEnd) return weapon.minMul;
     const t = (dist - weapon.falloffStart) / (weapon.falloffEnd - weapon.falloffStart);
     return 1 - t * (1 - weapon.minMul);
+  }
+
+  backstab() {
+    if (this.shotCooldown > 0 || !this.player.alive) return;
+    const player = this.player;
+    this.inspect = 0;
+    this.slash = 0.34;
+    this.shotCooldown = 0.55;
+    let best = null;
+    let bestDist = 2.5;
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const dist = Math.hypot(player.x - bot.x, player.z - bot.z);
+      if (dist < bestDist) {
+        best = bot;
+        bestDist = dist;
+      }
+    }
+    if (!best) {
+      this.banner = "Get behind";
+      this.bannerTime = 0.5;
+      return;
+    }
+    const dx = player.x - best.x;
+    const dz = player.z - best.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const facingX = -Math.sin(best.yaw);
+    const facingZ = -Math.cos(best.yaw);
+    const behind = facingX * (dx / dist) + facingZ * (dz / dist);
+    if (behind > -0.2) {
+      this.banner = "Get behind";
+      this.bannerTime = 0.55;
+      return;
+    }
+    this.damageBot(best, 500, false);
+    this.banner = "Backstab";
+    this.bannerTime = 0.7;
   }
 
   damageBot(bot, damage, head) {
@@ -1613,22 +1703,48 @@ export class Game {
       const index = Number(event.code.slice(5)) - 1;
       if (index >= 0 && index < weapons.length) this.switchTo(index);
     }
-    if (event.code === "KeyC" && this.keys.KeyW && this.player.onGround && this.player.slide <= 0) {
-      this.player.slide = 0.72;
-      this.player.slideX = -Math.sin(this.player.yaw);
-      this.player.slideZ = -Math.cos(this.player.yaw);
-      this.banner = "Slide";
-      this.bannerTime = 0.45;
+    if (event.code === "KeyC" && this.player.onGround && this.player.slide <= 0) {
+      let ix = 0;
+      let iz = 0;
+      if (this.keys.KeyW) iz -= 1;
+      if (this.keys.KeyS) iz += 1;
+      if (this.keys.KeyA) ix -= 1;
+      if (this.keys.KeyD) ix += 1;
+      const moving = Math.hypot(ix, iz);
+      if (moving > 0) {
+        ix /= moving;
+        iz /= moving;
+        const yaw = this.player.yaw;
+        const fx = -Math.sin(yaw);
+        const fz = -Math.cos(yaw);
+        const rx = Math.cos(yaw);
+        const rz = -Math.sin(yaw);
+        this.player.slide = 0.72;
+        this.player.slideX = fx * -iz + rx * ix;
+        this.player.slideZ = fz * -iz + rz * ix;
+        this.banner = "Slide";
+        this.bannerTime = 0.45;
+      }
     }
     if (event.code === "KeyF" && weapons[this.weaponIndex].id === "sniper" && this.inspect <= 0 && this.reloadTimer <= 0) {
       this.aimToggle = false;
       this.scopeBreak = true;
       this.scoping = false;
       this.inspect = 2.6;
+      this.inspectDur = 2.6;
       this.banner = "Mythic";
       this.bannerTime = 1;
     }
-    if (event.code === "KeyE") this.aimToggle = !this.aimToggle;
+    if (event.code === "KeyV" && weapons[this.weaponIndex].id === "knife" && this.inspect <= 0) {
+      this.inspect = 2.2;
+      this.inspectDur = 2.2;
+      this.banner = "Karambit";
+      this.bannerTime = 1;
+    }
+    if (event.code === "KeyE") {
+      if (weapons[this.weaponIndex].id === "knife") this.backstab();
+      else this.aimToggle = !this.aimToggle;
+    }
     if (event.code === "KeyR") this.startReload();
     if (event.code === "Space") event.preventDefault();
   }
