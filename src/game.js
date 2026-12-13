@@ -914,6 +914,7 @@ export class Game {
     const walking = Boolean(this.keys.ShiftLeft || this.keys.ShiftRight);
     let speed = RUN;
     if (walking) speed = 2.45;
+    if (weapon.id === "knife") speed *= 1.3;
     if (wantsCrouch && !sliding) speed *= 0.62;
     if (player.sinceShot < 0.16) speed *= weapon.moveMul;
     if (this.scopeBreak && !this.rmb) this.scopeBreak = false;
@@ -1826,7 +1827,10 @@ export class Game {
     if (this.mode !== "playing") return;
     if (document.pointerLockElement !== this.canvas) return;
     if (event.button === 0) this.lmb = true;
-    if (event.button === 2) this.rmb = true;
+    if (event.button === 2) {
+      if (weapons[this.weaponIndex].id === "knife") this.backstab();
+      else this.rmb = true;
+    }
   }
 
   onMouseUp(event) {
