@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js";
 import { skins, skinById } from "./skins.js";
-import { weapons } from "./weapons.js?v=28";
+import { weapons } from "./weapons.js?v=29";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -362,11 +362,11 @@ function poseSniperReload(group, progress, time) {
   const show = progress < 0.12 ? smooth01(progress / 0.12) : progress > 0.88 ? 1 - smooth01((progress - 0.88) / 0.12) : 1;
   const sway = Math.sin(progress * Math.PI * 4) * show;
   sniper.position.set(
-    sniperRest.x - show * 0.08,
-    sniperRest.y + show * 0.1 + sway * 0.02,
-    sniperRest.z + show * 0.06
+    sniperRest.x - show * 0.03,
+    sniperRest.y + show * 0.04 + sway * 0.008,
+    sniperRest.z
   );
-  sniper.rotation.set(show * 0.28 + sway * 0.05, -show * 0.45, show * 0.35 + sway * 0.08);
+  sniper.rotation.set(show * 0.12 + sway * 0.02, -show * 0.16, show * 0.14 + sway * 0.03);
 
   let magT = 0;
   if (progress < 0.1) magT = 0;
@@ -374,27 +374,27 @@ function poseSniperReload(group, progress, time) {
   else if (progress < 0.52) magT = 1;
   else if (progress < 0.72) magT = 1 - smooth01((progress - 0.52) / 0.2);
   const spins = progress < 0.1 ? 0 : Math.min(1, (progress - 0.1) / 0.62);
-    mag.position.set(
-    magRest.x - magT * 0.14,
-    magRest.y + magT * 0.05 + Math.sin(time * 16) * magT * 0.025,
-    magRest.z + magT * 0.1
+  mag.position.set(
+    magRest.x - magT * 0.05,
+    magRest.y + magT * 0.02 + Math.sin(time * 16) * magT * 0.01,
+    magRest.z + magT * 0.03
   );
   mag.rotation.set(
-    magRestRot.x + spins * Math.PI * 6,
-    magRestRot.y + spins * Math.PI * 4,
-    magRestRot.z + magT * 1.1
+    magRestRot.x + spins * Math.PI * 4,
+    magRestRot.y + spins * Math.PI * 2,
+    magRestRot.z + magT * 0.4
   );
-  mag.scale.setScalar(1 + magT * 0.22);
+  mag.scale.setScalar(1 + magT * 0.08);
 
   fx.visible = show > 0.05;
   sparks.forEach((shard, index) => {
     const ang = time * (8 + index * 0.2) + index * 0.85;
-    const radius = 0.05 + show * 0.12 + (index % 3) * 0.02;
+    const radius = 0.03 + show * 0.035;
     shard.position.set(Math.cos(ang) * radius, Math.sin(ang * 1.5) * radius * 0.65, Math.sin(ang) * radius);
     shard.rotation.set(time * 5, time * 3.2, ang);
-    shard.scale.setScalar(0.8 + show);
+    shard.scale.setScalar(0.45);
   });
-  const ringScale = 0.4 + show * 1.15 + Math.sin(time * 18) * 0.08;
+  const ringScale = 0.28 + show * 0.22;
   ring.scale.setScalar(ringScale);
   ring.rotation.set(time * 6, time * 2.4, 0.5);
   ring2.scale.setScalar(ringScale * 0.66);
@@ -404,7 +404,7 @@ function poseSniperReload(group, progress, time) {
   const rack = rackWindow ? Math.sin(rackWindow * Math.PI * 2) : 0;
   bolt.position.set(boltRest.x, boltRest.y + Math.abs(rack) * 0.03, boltRest.z - Math.abs(rack) * 0.28);
   bolt.rotation.y = rack * 1.4;
-  glow.intensity = show * 4 + magT * 6;
+  glow.intensity = show * 1.2 + magT * 1.4;
 
   const grab = mag.position.clone().applyQuaternion(sniper.quaternion).add(sniper.position);
   grab.x += 0.05;
@@ -586,8 +586,8 @@ function createViewModel(weaponId, skin) {
       opacity: 0.9,
       side: THREE.DoubleSide,
     });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 8, 28), ringMat);
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.004, 6, 24), ringMat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.004, 8, 24), ringMat);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.0025, 6, 20), ringMat);
     fx.add(ring, ring2);
     fx.visible = false;
     mag.add(fx);
@@ -1184,12 +1184,9 @@ export class Game {
       const clamped = Math.min(1, Math.max(0, progress));
       if (weapon.id === "sniper" && viewModel.userData.mythicReload) {
         const show = poseSniperReload(viewModel, clamped, performance.now() / 1000);
-        this.viewRoot.rotation.z += show * 0.38;
-        this.viewRoot.rotation.y = show * 0.28;
-        this.viewRoot.rotation.x += -show * 0.16;
-        this.viewRoot.position.x -= show * 0.05;
-        this.viewRoot.position.y += show * 0.04;
-        this.viewRoot.position.z += show * 0.05;
+        this.viewRoot.rotation.z += show * 0.12;
+        this.viewRoot.rotation.y = show * 0.08;
+        this.viewRoot.rotation.x += -show * 0.05;
       } else {
         const out = poseReload(viewModel, clamped);
         this.viewRoot.rotation.x += out * 0.12;
@@ -1203,14 +1200,14 @@ export class Game {
     if (weapon.id === "sniper" || weapon.id === "knife") {
       const time = performance.now() / 1000;
       const reloading = weapon.id === "sniper" && this.reloadTimer > 0;
-      const pulse = (this.inspect > 0 || reloading ? 2.2 : 0.7) + Math.sin(time * (reloading ? 18 : 6)) * (reloading ? 0.9 : 0.3);
+      const pulse = (this.inspect > 0 ? 2.2 : reloading ? 1.15 : 0.7) + Math.sin(time * (reloading ? 10 : 6)) * (reloading ? 0.25 : 0.3);
       this.viewModels[this.weaponIndex].traverse((obj) => {
-        if (obj.userData.orbit) poseOrbitCrystal(obj, time * (reloading ? 2.4 : 1));
+        if (obj.userData.orbit) poseOrbitCrystal(obj, time * (reloading ? 1.35 : 1));
         const material = obj.material;
         if (!material) return;
         if (material.userData.crystal) material.emissiveIntensity = pulse;
         if (material.userData.mag) material.emissiveIntensity = 1.7 + Math.sin(time * 10) * 0.35;
-        if (material.userData.aura) material.opacity = (reloading ? 0.34 : 0.14) + Math.sin(time * (reloading ? 12 : 1.8)) * 0.08;
+        if (material.userData.aura) material.opacity = (reloading ? 0.18 : 0.14) + Math.sin(time * (reloading ? 8 : 1.8)) * 0.04;
         if (material.userData.flow && material.map) material.map.offset.x = (time * (reloading ? 6 : 2.6)) % 1;
       });
     }

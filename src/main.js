@@ -1,6 +1,6 @@
 import { maps } from "./maps.js";
 import { skins } from "./skins.js";
-import { Game } from "./game.js?v=28";
+import { Game } from "./game.js?v=29";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
