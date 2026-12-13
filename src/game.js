@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js";
 import { skins, skinById } from "./skins.js";
-import { weapons } from "./weapons.js?v=34";
+import { weapons } from "./weapons.js?v=35";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -250,10 +250,12 @@ function trailMaterial() {
   canvas.height = 32;
   const ctx = canvas.getContext("2d");
   const paint = ctx.createLinearGradient(0, 0, 128, 0);
-  paint.addColorStop(0, "rgba(80,20,180,0)");
-  paint.addColorStop(0.45, "#d7b4ff");
+  paint.addColorStop(0, "rgba(70,30,170,0)");
+  paint.addColorStop(0.16, "rgba(150,110,255,0.05)");
+  paint.addColorStop(0.38, "#d8c4ff");
   paint.addColorStop(0.5, "#ffffff");
-  paint.addColorStop(0.55, "#9a5cff");
+  paint.addColorStop(0.64, "#b48cff");
+  paint.addColorStop(0.84, "rgba(120,70,220,0.08)");
   paint.addColorStop(1, "rgba(40,10,90,0)");
   ctx.fillStyle = paint;
   ctx.fillRect(0, 0, 128, 32);
@@ -265,9 +267,10 @@ function trailMaterial() {
     map: texture,
     color: "#e7d4ff",
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.72,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
   });
   material.userData.flow = true;
   return material;
@@ -574,31 +577,17 @@ function createViewModel(weaponId, skin) {
     const lens = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), ice);
     lens.position.set(0.02, 0.1, -0.15);
     sniper.add(lens);
-    const sheath = ice.clone();
-    sheath.opacity = 0.55;
-    sheath.transmission = 0.9;
-    sheath.emissiveIntensity = 1.2;
-    sheath.userData.crystal = true;
-    const barrelStart = -0.92;
-    const barrelEnd = 0.04;
-    const ringCount = 26;
-    for (let i = 0; i < ringCount; i += 1) {
-      const t = i / (ringCount - 1);
-      const z = barrelStart + (barrelEnd - barrelStart) * t;
-      const barrelRadius = 0.02 + t * 0.022;
-      const tube = 0.016 + t * 0.008;
-      const band = new THREE.Mesh(new THREE.TorusGeometry(barrelRadius + tube * 0.45, tube, 8, 22), sheath);
+    const bandMat = ice.clone();
+    bandMat.color.set("#f7fdff");
+    bandMat.emissive.set("#d9fbff");
+    bandMat.opacity = 0.96;
+    bandMat.emissiveIntensity = 1.6;
+    bandMat.userData.crystal = true;
+    [-0.8, -0.64, -0.48, -0.32, -0.16].forEach((z) => {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.011, 8, 28), bandMat);
       band.position.set(0.02, 0.02, z);
       sniper.add(band);
-    }
-    for (let i = 0; i < 5; i += 1) {
-      const t = 0.12 + i * 0.18;
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.014, 0), i % 2 ? ice : crystal);
-      gem.scale.set(0.55, 0.85, 1.2);
-      gem.position.set(0.02, 0.058 + t * 0.01, barrelStart + (barrelEnd - barrelStart) * t);
-      gem.rotation.set(0.4, i * 0.5, 0);
-      sniper.add(gem);
-    }
+    });
     const starMat = new THREE.MeshBasicMaterial({
       color: "#ffffff",
       blending: THREE.AdditiveBlending,
@@ -623,7 +612,7 @@ function createViewModel(weaponId, skin) {
       star.add(armA, armB);
       star.userData.orbit = {
         angle: (i / 8) * Math.PI * 2,
-        radius: 0.1 + (i % 3) * 0.016,
+        radius: 0.072 + (i % 3) * 0.01,
         z: starZ[i % starZ.length],
         spin: i % 2 ? 1.05 : -1.25,
         phase: i * 0.65,
@@ -687,10 +676,29 @@ function createViewModel(weaponId, skin) {
       shard.rotation.set(spin, 0.4, 0.2);
       sniper.add(shard);
     });
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.85), trail);
-    ribbon.position.set(0.02, -0.01, -0.38);
-    sniper.add(ribbon);
-    const aura = addCrystalAura(sniper, { length: 1.05, centerZ: -0.3, rings: 6, count: 8, scale: 0.8 });
+    [
+      [0.02, 0.058, -0.38, 0.034, 1.02],
+      [0.046, 0.05, -0.34, 0.018, 0.86],
+      [-0.006, 0.052, -0.4, 0.014, 0.74],
+    ].forEach(([x, y, z, width, length]) => {
+      const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(width, length), trail);
+      ribbon.position.set(x, y, z);
+      ribbon.rotation.x = -Math.PI / 2;
+      sniper.add(ribbon);
+    });
+    const fieldMat = auraMaterial("#9ef6ff", 0.16);
+    fieldMat.blending = THREE.AdditiveBlending;
+    const field = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), fieldMat);
+    field.scale.set(0.62, 0.46, 2.35);
+    field.position.set(0.02, 0.03, -0.32);
+    sniper.add(field);
+    const veilMat = auraMaterial("#d7c6ff", 0.1);
+    veilMat.blending = THREE.AdditiveBlending;
+    const veil = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), veilMat);
+    veil.scale.set(0.78, 0.58, 2.55);
+    veil.position.copy(field.position);
+    sniper.add(veil);
+    const aura = addCrystalAura(sniper, { length: 0.9, centerZ: -0.32, rings: 3, count: 5, scale: 0.55 });
     aura.position.set(0.02, 0.03, 0);
     sniper.position.set(-0.04, 0.02, 0.02);
     group.add(sniper);
