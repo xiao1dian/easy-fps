@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/style.css?v=4" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -61,10 +61,10 @@
       <div id="hotbar"></div>
       <div id="minimap"><canvas id="radar" width="168" height="168"></canvas></div>
       <div id="overlay" hidden>
-        <h2 id="overlay-title">Paused</h2>
+        <h2 id="overlay-title">Match over</h2>
         <p id="overlay-text"></p>
         <div class="row">
-          <button id="overlay-primary" type="button">Resume</button>
+          <button id="overlay-primary" type="button">Play again</button>
           <button id="overlay-secondary" type="button">Main menu</button>
         </div>
       </div>
@@ -118,6 +118,6 @@
       </ul>
     </main>
 
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="./src/main.js?v=4"></script>
   </body>
 </html>
