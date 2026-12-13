@@ -18,13 +18,12 @@ try {
 const menu = document.getElementById("menu");
 const mapList = document.getElementById("map-list");
 const skinList = document.getElementById("skin-list");
-const botList = document.getElementById("bot-list");
 const skinLabel = document.getElementById("skin-label");
 const gunParts = document.querySelectorAll("#skin-preview .gun i");
 
 let mapId = maps[0].id;
 let skinId = skins[0].id;
-let botCount = 6;
+const botCount = 1;
 
 function paintSkin(skin) {
   skinLabel.textContent = skin.name;
@@ -67,21 +66,8 @@ skins.forEach((skin) => {
   skinList.appendChild(button);
 });
 
-[4, 6, 8].forEach((count) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.id = String(count);
-  button.textContent = `${count} bots`;
-  button.addEventListener("click", () => {
-    botCount = count;
-    mark(botList, String(botCount));
-  });
-  botList.appendChild(button);
-});
-
 mark(mapList, mapId);
 mark(skinList, skinId);
-mark(botList, String(botCount));
 paintSkin(skins[0]);
 
 const play = document.getElementById("play");

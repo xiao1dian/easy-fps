@@ -7,6 +7,8 @@ import { createTextures } from "./textures.js";
 const RADIUS = 0.34;
 const STAND_H = 1.72;
 const CROUCH_H = 1.15;
+const SLIDE_H = 0.78;
+const SLIDE_SPEED = 12.4;
 const EYE_DROP = 0.14;
 const GRAVITY = 16.5;
 const JUMP = 6.9;
@@ -679,6 +681,9 @@ export class Game {
       hurt: 0,
       deathTimer: 0,
       sinceShot: 1,
+      slide: 0,
+      slideX: 0,
+      slideZ: 0,
     };
 
     this.camera.fov = 72;
@@ -698,7 +703,7 @@ export class Game {
     this.camera.add(this.flash);
     this.scene.add(this.camera);
 
-    const count = clamp(options.botCount || 6, 1, LOADOUTS.length);
+    const count = 1;
     this.bots = [];
     for (let i = 0; i < count; i += 1) {
       const spot = map.botSpawns[i % map.botSpawns.length];
@@ -748,7 +753,7 @@ export class Game {
     this.last = now;
     const locked = document.pointerLockElement === this.canvas;
     if (this.mode === "playing" && locked && this.scene) this.update(dt);
-    else if (this.mode === "playing" && this.bannerEl) this.bannerEl.textContent = "Click to play";
+    if (this.overlay && this.mode !== "ended") this.overlay.hidden = true;
     if (this.scene) this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -787,9 +792,11 @@ export class Game {
   updatePlayer(dt) {
     const player = this.player;
     const weapon = weapons[this.weaponIndex];
-    const crouchHeld = Boolean(this.keys.ControlLeft || this.keys.ControlRight || this.keys.KeyC);
-    const wantsCrouch = crouchHeld || (player.height < STAND_H - 0.08 && !this.canStand(player.x, player.y, player.z));
-    const targetH = wantsCrouch ? CROUCH_H : STAND_H;
+    player.slide = Math.max(0, player.slide - dt);
+    const sliding = player.slide > 0 && player.onGround;
+    const crouchHeld = Boolean(this.keys.ControlLeft || this.keys.ControlRight);
+    const wantsCrouch = crouchHeld || sliding || (player.height < STAND_H - 0.08 && !this.canStand(player.x, player.y, player.z));
+    const targetH = sliding ? SLIDE_H : wantsCrouch ? CROUCH_H : STAND_H;
     player.height += (targetH - player.height) * Math.min(1, dt * 12);
 
     let ix = 0;
@@ -807,7 +814,7 @@ export class Game {
     const walking = Boolean(this.keys.ShiftLeft || this.keys.ShiftRight);
     let speed = RUN;
     if (walking) speed = 2.45;
-    if (wantsCrouch) speed *= 0.62;
+    if (wantsCrouch && !sliding) speed *= 0.62;
     if (player.sinceShot < 0.16) speed *= weapon.moveMul;
     const aiming = (this.aimToggle || this.rmb) && weapon.id !== "knife" && this.reloadTimer <= 0;
     this.scoping = aiming;
@@ -819,7 +826,11 @@ export class Game {
     const wishX = (fx * -iz + rx * ix) * speed;
     const wishZ = (fz * -iz + rz * ix) * speed;
 
-    if (player.onGround) {
+    if (sliding) {
+      const fade = 0.45 + player.slide;
+      player.vx = player.slideX * SLIDE_SPEED * Math.min(1.15, fade);
+      player.vz = player.slideZ * SLIDE_SPEED * Math.min(1.15, fade);
+    } else if (player.onGround) {
       player.vx = wishX;
       player.vz = wishZ;
       if (this.keys.Space && !wantsCrouch) {
@@ -876,6 +887,8 @@ export class Game {
     );
     this.viewRoot.scale.setScalar(1.2);
     this.viewRoot.rotation.x = -player.kick;
+    this.viewRoot.rotation.z = sliding ? 0.14 : 0;
+    if (sliding) this.viewRoot.position.y -= 0.05;
     this.viewRoot.visible = !sniperScope && player.alive;
     if (weapon.id === "sniper") {
       const time = performance.now() / 1000;
@@ -1073,6 +1086,7 @@ export class Game {
     player.grace = 1.3;
     player.recoil = 0;
     player.bloom = 0;
+    player.slide = 0;
     for (const weapon of weapons) {
       this.ammo[weapon.id] = { mag: weapon.magSize, reserve: weapon.reserve };
     }
@@ -1575,6 +1589,13 @@ export class Game {
     if (event.code.startsWith("Digit")) {
       const index = Number(event.code.slice(5)) - 1;
       if (index >= 0 && index < weapons.length) this.switchTo(index);
+    }
+    if (event.code === "KeyC" && this.keys.KeyW && this.player.onGround && this.player.slide <= 0) {
+      this.player.slide = 0.72;
+      this.player.slideX = -Math.sin(this.player.yaw);
+      this.player.slideZ = -Math.cos(this.player.yaw);
+      this.banner = "Slide";
+      this.bannerTime = 0.45;
     }
     if (event.code === "KeyE") this.aimToggle = !this.aimToggle;
     if (event.code === "KeyR") this.startReload();
