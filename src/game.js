@@ -288,6 +288,55 @@ function addBarrel(group, radius, length, material, x, y, z) {
   return mesh;
 }
 
+function attachReload(group, parts, hand, pull, grabOffset) {
+  group.userData.reload = {
+    parts: parts.map((mesh) => ({ mesh, rest: mesh.position.clone() })),
+    hand,
+    handRest: hand.position.clone(),
+    pull,
+    grabOffset,
+  };
+}
+
+function reloadOut(progress) {
+  if (progress < 0.16) return 0;
+  if (progress < 0.42) return (progress - 0.16) / 0.26;
+  if (progress < 0.55) return 1;
+  if (progress < 0.82) return 1 - (progress - 0.55) / 0.27;
+  return 0;
+}
+
+function poseReload(group, progress) {
+  const rig = group.userData.reload;
+  if (!rig) return 0;
+  const out = reloadOut(progress);
+  const reach = Math.min(1, progress / 0.16);
+  const returning = progress > 0.82 ? (progress - 0.82) / 0.18 : 0;
+  rig.parts.forEach(({ mesh, rest }) => {
+    mesh.position.copy(rest).addScaledVector(rig.pull, out);
+  });
+  const magAt = rig.parts[0].rest.clone().addScaledVector(rig.pull, out);
+  let node = rig.parts[0].mesh.parent;
+  while (node && node !== group) {
+    magAt.add(node.position);
+    node = node.parent;
+  }
+  const grabbing = magAt.clone().add(rig.grabOffset);
+  if (progress < 0.16) rig.hand.position.lerpVectors(rig.handRest, grabbing, reach);
+  else if (progress > 0.82) rig.hand.position.lerpVectors(grabbing, rig.handRest, returning);
+  else rig.hand.position.copy(grabbing);
+  rig.hand.rotation.x = -0.7 * (progress < 0.16 ? reach : progress > 0.82 ? 1 - returning : 1);
+  return out;
+}
+
+function resetReload(group) {
+  const rig = group?.userData.reload;
+  if (!rig) return;
+  rig.parts.forEach(({ mesh, rest }) => mesh.position.copy(rest));
+  rig.hand.position.copy(rig.handRest);
+  rig.hand.rotation.x = 0;
+}
+
 function createViewModel(weaponId, skin) {
   const group = new THREE.Group();
   const primary = makeMaterial(skin.primary, skin.metal, 0.38);
@@ -297,7 +346,7 @@ function createViewModel(weaponId, skin) {
   const steel = makeMaterial("#cfd6df", 0.8, 0.25);
 
   addBox(group, 0.09, 0.09, 0.34, sleeve, -0.01, -0.1, 0.22);
-  if (weaponId !== "knife") addBox(group, 0.08, 0.08, 0.26, sleeve, 0.14, -0.11, 0.24);
+  const reloadHand = weaponId === "knife" ? null : addBox(group, 0.08, 0.07, 0.22, sleeve, 0.13, -0.1, 0.2);
 
   if (weaponId === "knife") {
     const crystal = crystalMaterial();
@@ -340,18 +389,21 @@ function createViewModel(weaponId, skin) {
   } else if (weaponId === "pistol") {
     addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
-    addBox(group, 0.03, 0.08, 0.05, accent, 0.04, -0.08, 0.02);
+    const mag = addBox(group, 0.03, 0.08, 0.05, accent, 0.04, -0.08, 0.02);
+    attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.1, 0.12, 0.04), new THREE.Vector3(0.04, -0.05, 0.07));
   } else if (weaponId === "smg") {
     addBarrel(group, 0.02, 0.28, dark, 0.03, 0.0, -0.12);
     addBox(group, 0.07, 0.08, 0.22, primary, 0.03, -0.01, 0.06);
-    addBox(group, 0.04, 0.14, 0.05, accent, 0.03, -0.1, 0.04);
+    const mag = addBox(group, 0.04, 0.14, 0.05, accent, 0.03, -0.1, 0.04);
     addBox(group, 0.05, 0.04, 0.1, accent, 0.03, 0.04, 0.02);
+    attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.1, 0.14, 0.04), new THREE.Vector3(0.04, -0.05, 0.07));
   } else if (weaponId === "shotgun") {
     addBarrel(group, 0.028, 0.46, dark, 0.01, 0.02, -0.16);
     addBarrel(group, 0.028, 0.46, dark, 0.055, 0.02, -0.16);
     addBox(group, 0.09, 0.08, 0.22, primary, 0.03, -0.01, 0.1);
     addBox(group, 0.07, 0.06, 0.1, accent, 0.03, -0.01, -0.02);
-    addBox(group, 0.04, 0.1, 0.05, dark, 0.03, -0.08, 0.08);
+    const mag = addBox(group, 0.04, 0.1, 0.05, dark, 0.03, -0.08, 0.08);
+    attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.1, 0.14, 0.04), new THREE.Vector3(0.04, -0.05, 0.07));
   } else if (weaponId === "sniper") {
     const matter = darkMatterMaterial();
     const crystal = crystalMaterial();
@@ -406,6 +458,7 @@ function createViewModel(weaponId, skin) {
     const magCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), ice);
     magCap.position.set(0.16, 0.02, 0.05);
     sniper.add(magCap);
+    attachReload(group, [mag, magCap], reloadHand, new THREE.Vector3(-0.06, 0.05, 0.12), new THREE.Vector3(0.04, -0.04, 0.06));
     [[0.055, 0.055, -0.42, 0.03, 0.6], [-0.03, 0.06, -0.58, 0.024, 1.1], [0.04, -0.01, -0.22, 0.026, 0.3], [0.0, 0.15, 0.04, 0.022, 0.8]].forEach(([x, y, z, size, spin]) => {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(size, 0), crystal);
       shard.scale.set(0.7, 0.7, 1.6);
@@ -423,7 +476,8 @@ function createViewModel(weaponId, skin) {
   } else {
     addBarrel(group, 0.02, 0.58, dark, 0.02, 0.025, -0.22);
     addBox(group, 0.065, 0.08, 0.3, primary, 0.02, 0.0, 0.06);
-    addBox(group, 0.045, 0.14, 0.07, accent, 0.02, -0.09, 0.04);
+    const mag = addBox(group, 0.045, 0.14, 0.07, accent, 0.02, -0.09, 0.04);
+    attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.1, 0.14, 0.04), new THREE.Vector3(0.04, -0.05, 0.07));
     addBox(group, 0.05, 0.045, 0.16, accent, 0.02, 0.045, 0.12);
     addBox(group, 0.012, 0.045, 0.012, steel, 0.02, 0.07, -0.46);
   }
@@ -958,6 +1012,15 @@ export class Game {
         blade.rotation.z = 0;
       }
     }
+    const viewModel = this.viewModels[this.weaponIndex];
+    if (this.reloadTimer > 0 && viewModel.userData.reload && weapon.reload > 0) {
+      const progress = 1 - this.reloadTimer / weapon.reload;
+      const out = poseReload(viewModel, Math.min(1, Math.max(0, progress)));
+      this.viewRoot.rotation.x += out * 0.12;
+      this.viewRoot.rotation.z -= out * 0.18;
+    } else {
+      resetReload(viewModel);
+    }
     if (sliding) this.viewRoot.position.y -= 0.05;
     this.viewRoot.visible = !sniperScope && player.alive;
     if (weapon.id === "sniper" || weapon.id === "knife") {
@@ -1203,6 +1266,7 @@ export class Game {
       this.ammo[weapon.id] = { mag: weapon.magSize, reserve: weapon.reserve };
     }
     this.reloadTimer = 0;
+    this.viewModels.forEach((model) => resetReload(model));
     this.banner = "Back in";
     this.bannerTime = 0.8;
   }
@@ -1511,7 +1575,10 @@ export class Game {
   startReload() {
     const weapon = weapons[this.weaponIndex];
     const ammo = this.ammo[weapon.id];
-    if (!weapon.magSize || this.reloadTimer > 0 || ammo.mag >= weapon.magSize || ammo.reserve <= 0) return;
+    if (!weapon.magSize || this.reloadTimer > 0 || ammo.mag >= weapon.magSize || ammo.reserve <= 0 || this.inspect > 0) return;
+    this.aimToggle = false;
+    this.scopeBreak = true;
+    this.scoping = false;
     this.reloadTimer = weapon.reload;
     this.audio.reload();
     this.banner = "Reloading";
@@ -1530,6 +1597,7 @@ export class Game {
   switchTo(index) {
     if (index === this.weaponIndex || this.mode !== "playing" || !this.player?.alive) return;
     this.weaponIndex = index;
+    this.viewModels.forEach((model) => resetReload(model));
     this.reloadTimer = 0;
     this.inspect = 0;
     this.shotCooldown = Math.max(this.shotCooldown, 0.28);
@@ -1726,7 +1794,8 @@ export class Game {
         this.bannerTime = 0.45;
       }
     }
-    if (event.code === "KeyF" && weapons[this.weaponIndex].id === "sniper" && this.inspect <= 0 && this.reloadTimer <= 0) {
+    const heldId = weapons[this.weaponIndex].id;
+    if ((event.code === "KeyF" || event.code === "KeyV") && heldId === "sniper" && this.inspect <= 0 && this.reloadTimer <= 0) {
       this.aimToggle = false;
       this.scopeBreak = true;
       this.scoping = false;
@@ -1735,7 +1804,7 @@ export class Game {
       this.banner = "Mythic";
       this.bannerTime = 1;
     }
-    if (event.code === "KeyV" && weapons[this.weaponIndex].id === "knife" && this.inspect <= 0) {
+    if (event.code === "KeyV" && heldId === "knife" && this.inspect <= 0) {
       this.inspect = 2.2;
       this.inspectDur = 2.2;
       this.banner = "Karambit";
