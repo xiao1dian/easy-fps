@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=17" />
+    <link rel="stylesheet" href="./src/style.css?v=18" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -22,6 +22,10 @@
           <em>you</em>
         </div>
         <div id="objective">First to 12</div>
+        <div>
+          <span id="coin-hud">0</span>
+          <em>coins</em>
+        </div>
         <div>
           <em id="foe-label">bots</em>
           <span id="score-bots">0</span>
@@ -84,6 +88,11 @@
 
       <div id="page-play">
       <section>
+        <h2>Mission</h2>
+        <div id="mission-list" class="choices"></div>
+      </section>
+
+      <section>
         <h2>Map</h2>
         <div id="map-list" class="cards"></div>
       </section>
@@ -124,7 +133,7 @@
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</li>
         <li><kbd>Mouse</kbd> look</li>
         <li><kbd>Click</kbd> shoot</li>
-        <li><kbd>E</kbd> or right click scope, or backstab with the knife</li>
+        <li><kbd>E</kbd> use the bomb or a hostage, scope, or backstab</li>
         <li><kbd>R</kbd> reload</li>
         <li><kbd>1</kbd> primary <kbd>2</kbd> secondary <kbd>3</kbd> karambit</li>
         <li><kbd>Shift</kbd> walk</li>
@@ -133,12 +142,17 @@
         <li><kbd>V</kbd> inspect sniper or karambit</li>
         <li><kbd>F</kbd> sniper inspect</li>
         <li><kbd>B</kbd> aim help</li>
+        <li><kbd>T</kbd> third person</li>
         <li><kbd>Space</kbd> jump</li>
       </ul>
       </div>
 
       <div id="page-inventory" hidden>
         <section>
+          <p id="coin-balance" class="coin-line">0 arena coins</p>
+          <h2>Shop</h2>
+          <p class="lede">Win a round to earn arena coins. Buy a skin, then click its dot on a gun.</p>
+          <div id="shop" class="shop"></div>
           <h2>Your skins</h2>
           <p class="lede">The crystal sniper is exclusive to you. Your other guns have their own skins.</p>
           <div id="inventory" class="inventory"></div>
@@ -160,7 +174,7 @@
       </div>
     </div>
 
-    <script src="./src/vendor/peerjs.min.js?v=40"></script>
-    <script type="module" src="./src/main.js?v=40"></script>
+    <script src="./src/vendor/peerjs.min.js?v=41"></script>
+    <script type="module" src="./src/main.js?v=42"></script>
   </body>
 </html>

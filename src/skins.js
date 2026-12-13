@@ -67,8 +67,19 @@ export const exclusiveSniper = {
   accent: "#7d4dff",
 };
 
+export const shopSkins = [
+  { id: "nightfall", name: "Nightfall", price: 250, primary: "#1c2430", accent: "#8fb4d6", sleeve: "#141a22", metal: 0.62 },
+  { id: "bloodsport", name: "Bloodsport", price: 400, primary: "#7a1e24", accent: "#f4f4f4", sleeve: "#3a1014", metal: 0.4 },
+  { id: "neonhowl", name: "Neon Howl", price: 550, primary: "#14161c", accent: "#39ffb0", sleeve: "#0e1f18", metal: 0.5 },
+  { id: "asiimov", name: "Asiimov", price: 700, primary: "#f4efe4", accent: "#e4572e", sleeve: "#1a1a1a", metal: 0.35 },
+  { id: "royal", name: "Royal", price: 900, primary: "#2a2150", accent: "#e6c56a", sleeve: "#1a1434", metal: 0.7 },
+];
+
 export function skinById(id) {
-  return weaponSkins.find((skin) => skin.id === id) ?? skins.find((skin) => skin.id === id) ?? skins[0];
+  return shopSkins.find((skin) => skin.id === id)
+    ?? weaponSkins.find((skin) => skin.id === id)
+    ?? skins.find((skin) => skin.id === id)
+    ?? skins[0];
 }
 
 export function rollWeaponSkins() {

@@ -247,6 +247,40 @@ h2 {
   margin-top: 12px;
 }
 
+.coin-line {
+  margin: 0 0 8px;
+  font-family: Rajdhani, sans-serif;
+  font-size: 36px;
+  color: var(--accent-2);
+}
+
+.shop {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  max-width: 980px;
+  margin-bottom: 22px;
+}
+
+.shop button, .inv-card .buy {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.shop button:disabled, .inv-card .buy:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.inv-card .swatches {
+  margin-top: 12px;
+}
+
 .fight {
   display: flex;
   flex-wrap: wrap;

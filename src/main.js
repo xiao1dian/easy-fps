@@ -1,6 +1,6 @@
-import { maps } from "./maps.js";
-import { exclusiveSniper, rollWeaponSkins, skinById } from "./skins.js?v=37";
-import { Game } from "./game.js?v=40";
+import { maps } from "./maps.js?v=41";
+import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
+import { Game } from "./game.js?v=42";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -19,11 +19,18 @@ const menu = document.getElementById("menu");
 const mapList = document.getElementById("map-list");
 const inventoryEl = document.getElementById("inventory");
 const SAVE_KEY = "easy-fps-inventory";
+const FREE_KEY = "easy-fps-free";
+const COIN_KEY = "easy-fps-coins";
+const OWNED_KEY = "easy-fps-owned";
 
 let mapId = maps[0].id;
 let weaponSkins = loadInventory();
+let freeSkins = loadFree();
+let coins = loadCoins();
+let ownedShop = loadOwned();
 let primaryId = "rifle";
 let secondaryId = "pistol";
+let missionId = "gunfight";
 const botCount = 1;
 
 const primaries = [
@@ -58,6 +65,39 @@ function loadInventory() {
   return rolled;
 }
 
+function loadFree() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FREE_KEY));
+    if (saved && saved.rifle) return saved;
+  } catch {
+    /* keep the first roll */
+  }
+  const free = { ...weaponSkins };
+  localStorage.setItem(FREE_KEY, JSON.stringify(free));
+  return free;
+}
+
+function loadCoins() {
+  const value = Number(localStorage.getItem(COIN_KEY));
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+function loadOwned() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OWNED_KEY));
+    if (Array.isArray(saved)) return saved;
+  } catch {
+    /* none owned yet */
+  }
+  return [];
+}
+
+function saveLocker() {
+  localStorage.setItem(SAVE_KEY, JSON.stringify(weaponSkins));
+  localStorage.setItem(COIN_KEY, String(coins));
+  localStorage.setItem(OWNED_KEY, JSON.stringify(ownedShop));
+}
+
 function mark(container, selected) {
   [...container.children].forEach((button) => {
     button.classList.toggle("on", button.dataset.id === selected);
@@ -86,18 +126,90 @@ const ownedGuns = [
   { id: "knife", name: "Karambit", skinName: "Crystal", note: "Your knife.", primary: "#e7fbff", accent: "#7d4dff" },
 ];
 
-ownedGuns.forEach((gun) => {
-  const skin = gun.exclusive || gun.id === "knife" ? null : skinById(weaponSkins[gun.id]);
-  const card = document.createElement("article");
-  card.className = gun.exclusive ? "inv-card exclusive" : "inv-card";
-  const skinName = skin ? skin.name : gun.skinName;
-  const primary = skin ? skin.primary : gun.primary;
-  const accent = skin ? skin.accent : gun.accent;
-  const tag = gun.exclusive ? `Exclusive · ${skinName}` : skinName;
-  card.innerHTML = `<strong>${gun.name}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${gun.note}</p>`;
-  card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${primary}, ${accent})`;
-  inventoryEl.appendChild(card);
-});
+function paintCoins() {
+  const balance = document.getElementById("coin-balance");
+  if (balance) balance.textContent = `${coins} arena coins`;
+}
+
+function skinsFor(gunId) {
+  const ids = [];
+  if (freeSkins[gunId]) ids.push(freeSkins[gunId]);
+  for (const skin of shopSkins) {
+    if (ownedShop.includes(skin.id)) ids.push(skin.id);
+  }
+  return ids;
+}
+
+function renderLocker() {
+  paintCoins();
+  inventoryEl.innerHTML = "";
+  ownedGuns.forEach((gun) => {
+    const lockedLook = gun.exclusive || gun.id === "knife";
+    const skin = lockedLook ? null : skinById(weaponSkins[gun.id]);
+    const card = document.createElement("article");
+    card.className = gun.exclusive ? "inv-card exclusive" : "inv-card";
+    const skinName = skin ? skin.name : gun.skinName;
+    const primary = skin ? skin.primary : gun.primary;
+    const accent = skin ? skin.accent : gun.accent;
+    const tag = gun.exclusive ? `Exclusive · ${skinName}` : skinName;
+    card.innerHTML = `<strong>${gun.name}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${gun.note}</p>`;
+    card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${primary}, ${accent})`;
+    if (!lockedLook) {
+      const row = document.createElement("div");
+      row.className = "swatches";
+      skinsFor(gun.id).forEach((id) => {
+        const paint = skinById(id);
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.title = paint.name;
+        dot.classList.toggle("on", weaponSkins[gun.id] === id);
+        dot.style.background = `linear-gradient(135deg, ${paint.primary}, ${paint.accent})`;
+        dot.addEventListener("click", () => {
+          weaponSkins[gun.id] = id;
+          saveLocker();
+          renderLocker();
+        });
+        row.appendChild(dot);
+      });
+      card.appendChild(row);
+    }
+    inventoryEl.appendChild(card);
+  });
+
+  const shop = document.getElementById("shop");
+  if (!shop) return;
+  shop.innerHTML = "";
+  shopSkins.forEach((skin) => {
+    const card = document.createElement("article");
+    card.className = "inv-card";
+    const have = ownedShop.includes(skin.id);
+    card.innerHTML = `<strong>${skin.name}</strong><span class="tag">${have ? "Owned" : `${skin.price} coins`}</span><div class="swatch-bar"></div><p>Use it on any gun except the sniper and the knife.</p>`;
+    card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${skin.primary}, ${skin.accent})`;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "buy";
+    if (have) {
+      button.textContent = "Owned";
+      button.disabled = true;
+    } else if (coins < skin.price) {
+      button.textContent = "Need more coins";
+      button.disabled = true;
+    } else {
+      button.textContent = "Buy";
+      button.addEventListener("click", () => {
+        if (coins < skin.price || ownedShop.includes(skin.id)) return;
+        coins -= skin.price;
+        ownedShop.push(skin.id);
+        saveLocker();
+        renderLocker();
+      });
+    }
+    card.appendChild(button);
+    shop.appendChild(card);
+  });
+}
+
+renderLocker();
 
 document.querySelectorAll(".menu-tabs button").forEach((button) => {
   button.addEventListener("click", () => {
@@ -145,6 +257,25 @@ paintLoadout();
 
 mark(mapList, mapId);
 
+const missions = [
+  { id: "gunfight", name: "Gunfight", blurb: "First to 12" },
+  { id: "bomb", name: "Defuse", blurb: "Stop the bomb" },
+  { id: "hostage", name: "Rescue", blurb: "Save the hostages" },
+];
+const missionList = document.getElementById("mission-list");
+missions.forEach((mission) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.id = mission.id;
+  button.innerHTML = `<strong>${mission.name}</strong><span>${mission.blurb}</span>`;
+  button.addEventListener("click", () => {
+    missionId = mission.id;
+    mark(missionList, missionId);
+  });
+  missionList.appendChild(button);
+});
+mark(missionList, missionId);
+
 const play = document.getElementById("play");
 const roomStatus = document.getElementById("room-status");
 const aimHelp = document.getElementById("aim-help");
@@ -180,6 +311,9 @@ function beginMatch(extra) {
     loadout: { primary: primaryId, secondary: secondaryId },
     online: extra.online || false,
     spawn: extra.spawn || "host",
+    mission: extra.online ? "gunfight" : missionId,
+    coins,
+    thirdPerson: localStorage.getItem("easy-fps-third") === "1",
   });
   for (const msg of inbox) game.onNet(msg);
   inbox = [];
@@ -225,6 +359,14 @@ try {
   game.onAimbot = (on) => {
     aimHelp.checked = on;
     localStorage.setItem("easy-fps-aim", on ? "1" : "0");
+  };
+  game.onCoins = (amount) => {
+    coins += amount;
+    localStorage.setItem(COIN_KEY, String(coins));
+    paintCoins();
+  };
+  game.onThird = (on) => {
+    localStorage.setItem("easy-fps-third", on ? "1" : "0");
   };
 } catch (error) {
   play.disabled = true;

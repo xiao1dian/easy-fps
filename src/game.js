@@ -1,6 +1,6 @@
 import * as THREE from "./vendor/three.module.js";
-import { mapById } from "./maps.js";
-import { skinById, weaponSkins } from "./skins.js?v=37";
+import { mapById } from "./maps.js?v=41";
+import { skinById, weaponSkins } from "./skins.js?v=41";
 import { weapons } from "./weapons.js?v=37";
 import { createTextures } from "./textures.js";
 
@@ -739,43 +739,163 @@ function createViewModel(weaponId, skin) {
   return group;
 }
 
-function createBotMesh(weaponId) {
+function makeLimb(w, h, d, material) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  geo.translate(0, -h / 2, 0);
+  return new THREE.Mesh(geo, material);
+}
+
+function makePad(color, radius) {
+  const mesh = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.42, depthWrite: false })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.05;
+  return mesh;
+}
+
+function labelSprite(text, color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 160;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.font = "700 40px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 80, 34);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true }));
+  sprite.scale.set(1.6, 0.64, 1);
+  return sprite;
+}
+
+function createFighter(team, weaponId) {
   const group = new THREE.Group();
-  const vest = makeMaterial("#d2652e", 0.08, 0.78);
-  const cloth = makeMaterial("#2c3138", 0.02, 0.9);
-  const skinMat = makeMaterial("#e2b89a", 0.02, 0.82);
-  const band = makeMaterial("#c62828", 0.1, 0.6);
-  const botPaint = weaponSkins[Math.floor(Math.random() * weaponSkins.length)];
-  const gunMat = makeMaterial(weaponId === "sniper" ? "#1c1e22" : botPaint.primary, 0.4, 0.48);
-  const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.18);
-  legGeo.translate(0, -0.36, 0);
-  const legL = new THREE.Mesh(legGeo, cloth);
-  const legR = new THREE.Mesh(legGeo, cloth);
-  legL.position.set(-0.12, 0.72, 0);
-  legR.position.set(0.12, 0.72, 0);
+  const look = team === "ct"
+    ? { cloth: "#46586b", vest: "#2c3a4a", plate: "#8ea4b8", skin: "#e4bfa0", boot: "#171b20", glove: "#2a3138", helmet: "#5c6e80", visor: "#10161c", pad: "#3c4c5c" }
+    : team === "hostage"
+      ? { cloth: "#e4ddd2", vest: "#3c6eae", plate: "#d8e6f4", skin: "#f0c8a6", boot: "#2a2e34", glove: "#f0c8a6", helmet: "#e4ddd2", visor: "#1c2430", pad: "#cfc6b8" }
+      : { cloth: "#6e5a40", vest: "#8a5a30", plate: "#d08a4e", skin: "#c9956c", boot: "#221c16", glove: "#3a3028", helmet: "#5c4834", visor: "#1a1410", pad: "#4a4034" };
+  const cloth = makeMaterial(look.cloth, 0.04, 0.88);
+  const vest = makeMaterial(look.vest, 0.14, 0.7);
+  const plate = makeMaterial(look.plate, 0.38, 0.4);
+  const skinMat = makeMaterial(look.skin, 0.02, 0.76);
+  const boot = makeMaterial(look.boot, 0.18, 0.58);
+  const glove = makeMaterial(look.glove, 0.08, 0.68);
+  const helmetMat = makeMaterial(look.helmet, 0.32, 0.45);
+  const visorMat = makeMaterial(look.visor, 0.62, 0.2);
+  const pad = makeMaterial(look.pad, 0.08, 0.72);
+
+  const legL = new THREE.Group();
+  const legR = new THREE.Group();
+  legL.position.set(-0.11, 0.92, 0);
+  legR.position.set(0.11, 0.92, 0);
+  const shinL = makeLimb(0.13, 0.4, 0.15, cloth);
+  const shinR = makeLimb(0.13, 0.4, 0.15, cloth);
+  shinL.position.y = -0.42;
+  shinR.position.y = -0.42;
+  const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.24), boot);
+  const bootR = bootL.clone();
+  bootL.position.set(0, -0.86, 0.04);
+  bootR.position.set(0, -0.86, 0.04);
+  const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1), pad);
+  const kneeR = kneeL.clone();
+  kneeL.position.set(0, -0.4, 0.09);
+  kneeR.position.set(0, -0.4, 0.09);
+  legL.add(makeLimb(0.15, 0.42, 0.16, cloth), shinL, bootL, kneeL);
+  legR.add(makeLimb(0.15, 0.42, 0.16, cloth), shinR, bootR, kneeR);
   group.add(legL, legR);
-  addBox(group, 0.48, 0.62, 0.28, vest, 0, 1.05, 0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 14), skinMat);
-  head.position.set(0, 1.55, 0);
+
+  addBox(group, 0.36, 0.14, 0.22, cloth, 0, 0.96, 0);
+  addBox(group, 0.44, 0.5, 0.24, vest, 0, 1.28, 0);
+  addBox(group, 0.3, 0.36, 0.05, plate, 0, 1.3, 0.145);
+  addBox(group, 0.14, 0.1, 0.08, pad, -0.13, 1.02, 0.12);
+  addBox(group, 0.14, 0.1, 0.08, pad, 0.13, 1.02, 0.12);
+  addBox(group, 0.16, 0.08, 0.16, vest, -0.3, 1.5, 0);
+  addBox(group, 0.16, 0.08, 0.16, vest, 0.3, 1.5, 0);
+
+  const armL = new THREE.Group();
+  const armR = new THREE.Group();
+  armL.position.set(-0.32, 1.46, 0);
+  armR.position.set(0.32, 1.46, 0.06);
+  const foreL = makeLimb(0.11, 0.26, 0.11, cloth);
+  const foreR = makeLimb(0.11, 0.26, 0.11, cloth);
+  foreL.position.y = -0.28;
+  foreR.position.y = -0.28;
+  const handL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.1), glove);
+  const handR = handL.clone();
+  handL.position.set(0, -0.56, 0);
+  handR.position.set(0, -0.56, 0.02);
+  armL.add(makeLimb(0.12, 0.28, 0.12, cloth), foreL, handL);
+  armR.add(makeLimb(0.12, 0.28, 0.12, cloth), foreR, handR);
+  group.add(armL, armR);
+
+  addBox(group, 0.1, 0.08, 0.1, skinMat, 0, 1.56, 0.02);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 14), skinMat);
+  head.position.set(0, 1.72, 0.02);
   group.add(head);
-  addBox(group, 0.2, 0.07, 0.2, band, 0, 1.66, 0);
-  if (weaponId === "sniper") {
-    addBox(group, 0.05, 0.05, 0.78, gunMat, 0.2, 1.05, -0.32);
-    addBox(group, 0.06, 0.045, 0.16, gunMat, 0.2, 1.14, -0.12);
+  const eye = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.02, 0.02), visorMat);
+  const eyeR = eye.clone();
+  eye.position.set(-0.05, 1.74, 0.15);
+  eyeR.position.set(0.05, 1.74, 0.15);
+  group.add(eye, eyeR);
+  if (team === "hostage") {
+    addBox(group, 0.2, 0.08, 0.16, vest, 0, 1.86, 0);
   } else {
-    addBox(group, 0.08, 0.08, 0.42, gunMat, 0.22, 0.98, -0.22);
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), helmetMat);
+    helm.position.set(0, 1.76, 0);
+    group.add(helm);
+    addBox(group, 0.18, 0.045, 0.04, visorMat, 0, 1.7, 0.14);
   }
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 8;
-  const hpTex = new THREE.CanvasTexture(canvas);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, transparent: true }));
-  sprite.position.set(0, 1.98, 0);
-  sprite.scale.set(0.72, 0.09, 1);
-  group.add(sprite);
-  group.userData = { legL, legR, hpCanvas: canvas, hpTex, sprite };
+  if (weaponId && weaponId !== "none" && team !== "hostage") {
+    const paint = weaponId === "sniper" ? "#1c1e22" : weaponSkins[Math.floor(Math.random() * weaponSkins.length)].primary;
+    const gunMat = makeMaterial(paint, 0.45, 0.4);
+    const gun = new THREE.Group();
+    const length = weaponId === "sniper" ? 0.78 : weaponId === "shotgun" ? 0.5 : 0.42;
+    addBox(gun, 0.055, 0.06, length, gunMat, 0, 0, -length * 0.25);
+    addBox(gun, 0.045, 0.1, 0.12, gunMat, 0, -0.07, 0.04);
+    gun.position.set(0.02, -0.5, 0.12);
+    armR.add(gun);
+  }
+
+  const handsUp = team === "hostage";
+  if (handsUp) {
+    armL.rotation.z = 2.35;
+    armR.rotation.z = -2.35;
+    armL.rotation.x = -0.25;
+    armR.rotation.x = -0.25;
+  }
+
+  let sprite = null;
+  let hpCanvas = null;
+  let hpTex = null;
+  if (team !== "hostage") {
+    hpCanvas = document.createElement("canvas");
+    hpCanvas.width = 64;
+    hpCanvas.height = 8;
+    hpTex = new THREE.CanvasTexture(hpCanvas);
+    sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, transparent: true }));
+    sprite.position.set(0, 2.16, 0);
+    sprite.scale.set(0.72, 0.09, 1);
+    group.add(sprite);
+  }
+
+  group.userData = { legL, legR, shinL, shinR, armL, armR, handsUp, hpCanvas, hpTex, sprite, head };
   return group;
+}
+
+function poseFighter(mesh, phase, moving) {
+  if (!mesh) return;
+  const swing = Math.sin(phase) * (moving ? 0.7 : 0.05);
+  const parts = mesh.userData;
+  parts.legL.rotation.x = swing;
+  parts.legR.rotation.x = -swing;
+  if (parts.shinL) parts.shinL.rotation.x = Math.max(0, -swing) * 0.5;
+  if (parts.shinR) parts.shinR.rotation.x = Math.max(0, swing) * 0.5;
+  if (parts.armL && !parts.handsUp) parts.armL.rotation.x = -swing * 0.62;
+  if (parts.armR && !parts.handsUp) parts.armR.rotation.x = swing * 0.5;
 }
 
 function paintHealth(bot) {
@@ -909,8 +1029,12 @@ export class Game {
     this.mode = "ended";
     this.releaseInput();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    if (win) this.grantCoins(400);
+    const coins = this.matchCoins || 0;
     this.overlayTitle.textContent = win ? "You win" : this.online ? "You lose" : "Bots win";
-    this.overlayText.textContent = `You got ${this.youScore} eliminations. The bots got ${this.botScore}.`;
+    this.overlayText.textContent = this.mission === "gunfight"
+      ? `You got ${this.youScore} eliminations. The bots got ${this.botScore}. You earned ${coins} arena coins.`
+      : `Rounds ${this.youScore} to ${this.botScore}. You earned ${coins} arena coins.`;
     this.overlayPrimary.textContent = "Play again";
     this.overlay.hidden = false;
   }
@@ -1076,12 +1200,291 @@ export class Game {
       }
     }
 
+    this.mission = options.mission === "bomb" || options.mission === "hostage" ? options.mission : "gunfight";
+    this.purse = options.coins || 0;
+    this.matchCoins = 0;
+    this.thirdPerson = Boolean(options.thirdPerson);
+    this.playerMesh = createFighter("ct", this.primaryId);
+    if (this.playerMesh.userData.sprite) this.playerMesh.userData.sprite.visible = false;
+    this.playerMesh.visible = false;
+    this.scene.add(this.playerMesh);
+    this.layout = this.missionLayout(map);
+    this.siteIndex = 0;
+    this.defuseHold = 0;
+    this.roundLeft = 0;
+    this.objectiveOn = false;
+    this.bomb = null;
+    this.bombLight = null;
+    this.bombSite = "A";
+    this.hostages = [];
+    this.markers = [];
+    if (map.sites) this.paintSites();
+    if (this.mission !== "gunfight") this.startObjective();
+
     this.paintHotbar();
     this.syncHud();
   }
 
+  missionLayout(map) {
+    if (map.sites && map.hostages && map.rescue) {
+      return { sites: map.sites, hostages: map.hostages, rescue: map.rescue };
+    }
+    const bots = map.botSpawns;
+    return {
+      sites: [
+        { id: "A", x: bots[0][0], z: bots[0][1] },
+        { id: "B", x: bots[1] ? bots[1][0] : 4, z: bots[1] ? bots[1][1] : -4 },
+      ],
+      hostages: [
+        { x: bots[2] ? bots[2][0] : -6, z: bots[2] ? bots[2][1] : -6 },
+        { x: bots[3] ? bots[3][0] : 6, z: bots[3] ? bots[3][1] : -8 },
+      ],
+      rescue: { x: map.playerSpawns[0][0], z: map.playerSpawns[0][1], r: 3 },
+    };
+  }
+
+  paintSites() {
+    for (const site of this.layout.sites) {
+      const pad = makePad(site.id === "A" ? "#e2b657" : "#f0a05a", 1.35);
+      pad.position.set(site.x, 0.05, site.z);
+      const tag = labelSprite(site.id, "#f2c14b");
+      tag.position.set(site.x, 2.35, site.z);
+      this.scene.add(pad, tag);
+      this.markers.push(pad, tag);
+    }
+    const rescue = this.layout.rescue;
+    const zone = makePad("#3dff8a", rescue.r);
+    zone.position.set(rescue.x, 0.05, rescue.z);
+    const tag = labelSprite("RESCUE", "#7dffb3");
+    tag.position.set(rescue.x, 2.45, rescue.z);
+    this.scene.add(zone, tag);
+    this.markers.push(zone, tag);
+  }
+
+  startObjective() {
+    this.defuseHold = 0;
+    this.objectiveOn = true;
+    if (this.mission === "bomb") {
+      if (!this.bomb) {
+        this.bomb = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.64), makeMaterial("#16181c", 0.45, 0.4));
+        body.position.y = 0.16;
+        this.bombLight = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), new THREE.MeshBasicMaterial({ color: "#ff3030" }));
+        this.bombLight.position.set(0.12, 0.32, 0.16);
+        const wire = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.04), makeMaterial("#c62828", 0.2, 0.5));
+        wire.position.set(-0.04, 0.3, 0.18);
+        this.bomb.add(body, this.bombLight, wire);
+        this.scene.add(this.bomb);
+      }
+      this.placeBomb();
+      this.roundLeft = 45;
+      this.banner = `Defuse the bomb at ${this.bombSite}`;
+    } else {
+      if (!this.hostages.length) {
+        this.hostages = this.layout.hostages.map((spot, index) => {
+          const mesh = createFighter("hostage", "none");
+          mesh.position.set(spot.x, 0, spot.z);
+          this.scene.add(mesh);
+          return {
+            x: spot.x,
+            z: spot.z,
+            homeX: spot.x,
+            homeZ: spot.z,
+            mesh,
+            follow: false,
+            saved: false,
+            phase: index,
+          };
+        });
+      }
+      this.roundLeft = 75;
+      this.banner = "Rescue both hostages";
+    }
+    this.bannerTime = 2.4;
+  }
+
+  placeBomb() {
+    const site = this.layout.sites[this.siteIndex % this.layout.sites.length];
+    this.bombSite = site.id;
+    this.bomb.position.set(site.x, 0.12, site.z);
+    this.bomb.visible = true;
+  }
+
+  restartObjective() {
+    this.defuseHold = 0;
+    this.objectiveOn = true;
+    if (this.mission === "bomb") {
+      this.siteIndex = (this.siteIndex + 1) % this.layout.sites.length;
+      this.placeBomb();
+      this.roundLeft = 45;
+      this.banner = `Bomb planted at ${this.bombSite}`;
+    } else {
+      this.hostages.forEach((hostage) => {
+        hostage.x = hostage.homeX;
+        hostage.z = hostage.homeZ;
+        hostage.follow = false;
+        hostage.saved = false;
+        hostage.mesh.visible = true;
+        hostage.mesh.position.set(hostage.x, 0, hostage.z);
+        hostage.mesh.rotation.x = 0;
+      });
+      this.roundLeft = 75;
+      this.banner = "Hostages are waiting";
+    }
+    this.bannerTime = 1.8;
+  }
+
+  scoreGoal() {
+    return this.mission === "gunfight" ? WIN_SCORE : 4;
+  }
+
+  grantCoins(amount) {
+    if (!amount) return;
+    this.matchCoins = (this.matchCoins || 0) + amount;
+    this.purse = (this.purse || 0) + amount;
+    if (this.onCoins) this.onCoins(amount, this.purse);
+  }
+
+  awardRound(win, text) {
+    if (!this.objectiveOn || this.mode !== "playing") return;
+    this.objectiveOn = false;
+    if (win) {
+      this.youScore += 1;
+      this.grantCoins(200);
+      this.banner = `${text}  +200 coins`;
+      this.audio.kill();
+    } else {
+      this.botScore += 1;
+      this.banner = text;
+    }
+    this.bannerTime = 2.2;
+    this.pushFeed(text);
+    if (this.youScore >= this.scoreGoal()) this.finish(true);
+    else if (this.botScore >= this.scoreGoal()) this.finish(false);
+    else this.restartObjective();
+  }
+
+  updateMission(dt) {
+    if (this.mission === "gunfight" || !this.objectiveOn || this.mode !== "playing") return;
+    if (this.mission === "bomb") this.tickBomb(dt);
+    else this.tickHostages(dt);
+    if (!this.objectiveOn) return;
+    this.roundLeft -= dt;
+    if (this.roundLeft <= 0) {
+      this.awardRound(false, this.mission === "bomb" ? "The bomb exploded" : "Time ran out");
+    }
+  }
+
+  tickBomb(dt) {
+    const site = this.layout.sites[this.siteIndex % this.layout.sites.length];
+    const dist = Math.hypot(this.player.x - site.x, this.player.z - site.z);
+    const holding = this.player.alive && dist < 1.85 && this.keys.KeyE;
+    if (holding) this.defuseHold += dt;
+    else this.defuseHold = Math.max(0, this.defuseHold - dt * 1.5);
+    if (this.bombLight) {
+      const on = Math.sin(performance.now() / 110) > 0;
+      this.bombLight.material.color.set(on ? "#ff3030" : "#4a1010");
+    }
+    if (this.defuseHold >= 3.5) this.awardRound(true, "Bomb defused");
+  }
+
+  tickHostages(dt) {
+    const player = this.player;
+    const rescue = this.layout.rescue;
+    let saved = 0;
+    this.hostages.forEach((hostage, index) => {
+      if (hostage.saved) {
+        saved += 1;
+        hostage.mesh.position.set(rescue.x + (index - 0.5) * 0.8, 0, rescue.z);
+        return;
+      }
+      let moving = false;
+      if (hostage.follow && player.alive) {
+        const dx = player.x - hostage.x;
+        const dz = player.z - hostage.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        hostage.mesh.rotation.y = Math.atan2(-dx, -dz) + Math.PI;
+        if (dist > 1.2) {
+          moving = true;
+          hostage.x += (dx / dist) * 3.5 * dt;
+          hostage.z += (dz / dist) * 3.5 * dt;
+        }
+        if (Math.hypot(hostage.x - rescue.x, hostage.z - rescue.z) < rescue.r) {
+          hostage.saved = true;
+          hostage.follow = false;
+          this.banner = "Hostage rescued";
+          this.bannerTime = 1.2;
+        }
+      }
+      hostage.phase += dt * (moving ? 9 : 2);
+      poseFighter(hostage.mesh, hostage.phase, moving);
+      hostage.mesh.position.set(hostage.x, 0, hostage.z);
+      if (hostage.saved) saved += 1;
+    });
+    if (saved >= this.hostages.length && this.hostages.length) this.awardRound(true, "Hostages rescued");
+  }
+
+  tryUse() {
+    if (this.mission === "bomb" && this.objectiveOn && this.bomb) {
+      const site = this.layout.sites[this.siteIndex % this.layout.sites.length];
+      if (Math.hypot(this.player.x - site.x, this.player.z - site.z) < 1.85) return true;
+    }
+    if (this.mission === "hostage" && this.objectiveOn) {
+      let nearest = null;
+      let best = 1.7;
+      for (const hostage of this.hostages) {
+        if (hostage.saved || hostage.follow) continue;
+        const dist = Math.hypot(this.player.x - hostage.x, this.player.z - hostage.z);
+        if (dist < best) {
+          best = dist;
+          nearest = hostage;
+        }
+      }
+      if (nearest) {
+        nearest.follow = true;
+        this.banner = "Hostage is following. Take them to rescue.";
+        this.bannerTime = 1.6;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  posePlayerBody(moving, dt) {
+    const mesh = this.playerMesh;
+    if (!mesh || !this.player) return;
+    const show = this.thirdPerson && this.player.alive && !this.scoping;
+    mesh.visible = show || (!this.player.alive && this.thirdPerson);
+    if (!mesh.visible) return;
+    mesh.position.set(this.player.x, this.player.y, this.player.z);
+    mesh.rotation.y = this.player.yaw + Math.PI;
+    if (!this.player.alive) {
+      mesh.rotation.x += (1.2 - mesh.rotation.x) * 0.2;
+      return;
+    }
+    mesh.rotation.x = 0;
+    const crouch = this.player.height < STAND_H - 0.2;
+    mesh.scale.y = crouch ? this.player.height / STAND_H : 1;
+    this.playerPhase = (this.playerPhase || 0) + (dt || 0.016) * (moving ? 9 : 2);
+    poseFighter(mesh, this.playerPhase, moving);
+  }
+
+  objectiveText() {
+    if (this.mission === "bomb" && this.objectiveOn) {
+      const left = Math.max(0, Math.ceil(this.roundLeft));
+      if (this.defuseHold > 0.08) return `Defusing ${Math.min(99, Math.round((this.defuseHold / 3.5) * 100))}%`;
+      return `Defuse ${this.bombSite}  ${left}s`;
+    }
+    if (this.mission === "hostage" && this.objectiveOn) {
+      const saved = this.hostages.filter((hostage) => hostage.saved).length;
+      const left = Math.max(0, Math.ceil(this.roundLeft));
+      return `Rescue ${saved}/${this.hostages.length || 2}  ${left}s`;
+    }
+    return "First to 12";
+  }
+
   makeBot(loadout, x, z, index) {
-    const mesh = createBotMesh(loadout.weapon);
+    const mesh = createFighter("t", loadout.weapon);
     mesh.position.set(x, 0, z);
     this.scene.add(mesh);
     const bot = {
@@ -1140,6 +1543,7 @@ export class Game {
     if (!player.alive) {
       this.viewRoot.visible = false;
       this.scoping = false;
+      this.posePlayerBody(false, dt);
       if (!this.choosing) {
         player.deathTimer -= dt;
         if (player.deathTimer <= 0) this.respawnPlayer();
@@ -1149,6 +1553,7 @@ export class Game {
       this.updateTrigger(dt);
     }
 
+    this.updateMission(dt);
     for (const bot of this.bots) this.updateBot(bot, dt);
     this.pushNetState(dt);
     this.updateEffects(dt);
@@ -1244,7 +1649,25 @@ export class Game {
 
     const lookPitch = player.pitch + player.recoil;
     if (this.aimbot) this.snapAim();
-    this.camera.position.set(player.x, player.y + player.height - EYE_DROP, player.z);
+    const eyeY = player.y + player.height - EYE_DROP;
+    const faceX = -Math.sin(player.yaw);
+    const faceZ = -Math.cos(player.yaw);
+    let camX = player.x;
+    let camY = eyeY;
+    let camZ = player.z;
+    const showBody = this.thirdPerson && !this.scoping;
+    if (showBody) {
+      let dist = 3.45;
+      for (let step = 0; step < 5; step += 1) {
+        camX = player.x - faceX * dist;
+        camZ = player.z - faceZ * dist;
+        const pushed = this.pushCircle(camX, camZ, player.y + 0.4, 1.1, 0.22);
+        if (Math.hypot(pushed.x - camX, pushed.z - camZ) < 0.06) break;
+        dist *= 0.72;
+      }
+      camY = eyeY + 0.7;
+    }
+    this.camera.position.set(camX, camY, camZ);
     this.camera.rotation.y = player.yaw;
     this.camera.rotation.x = lookPitch;
 
@@ -1311,7 +1734,8 @@ export class Game {
       resetReload(viewModel);
     }
     if (sliding) this.viewRoot.position.y -= 0.05;
-    this.viewRoot.visible = !sniperScope && player.alive;
+    this.viewRoot.visible = !sniperScope && player.alive && !showBody;
+    this.posePlayerBody(moving, dt);
     if (weapon.id === "sniper" || weapon.id === "knife") {
       const time = performance.now() / 1000;
       const reloading = weapon.id === "sniper" && this.reloadTimer > 0;
@@ -1393,7 +1817,7 @@ export class Game {
     if (this.scoping && weapon.scopeSpread != null) spread = weapon.scopeSpread;
     else if (this.scoping) spread *= 0.35;
 
-    const origin = this.camera.position.clone();
+    const origin = new THREE.Vector3(player.x, player.y + player.height - EYE_DROP, player.z);
     const pellets = weapon.pellets || 1;
     for (let i = 0; i < pellets; i += 1) {
       const dir = this.spreadDir(player.yaw, player.pitch + aimedRecoil, spread);
@@ -1544,10 +1968,13 @@ export class Game {
       bot.health = 0;
       bot.respawn = 3;
       bot.mesh.userData.sprite.visible = false;
-      this.youScore += 1;
+      if (this.mission === "gunfight") {
+        this.youScore += 1;
+        this.grantCoins(25);
+      }
       this.audio.kill();
       this.pushFeed(`You eliminated ${bot.name}${head ? " (headshot)" : ""}`);
-      if (this.youScore >= WIN_SCORE) this.finish(true);
+      if (this.mission === "gunfight" && this.youScore >= this.scoreGoal()) this.finish(true);
     } else if (head) {
       this.banner = "Headshot";
       this.bannerTime = 0.45;
@@ -1571,12 +1998,12 @@ export class Game {
       player.deathTimer = 2.1;
       player.vx = 0;
       player.vz = 0;
-      this.botScore += 1;
+      if (this.mission === "gunfight") this.botScore += 1;
       this.banner = `${bot?.name ?? "A bot"} eliminated you`;
       this.bannerTime = 2;
       this.pushFeed(`${bot?.name ?? "Bot"} eliminated you`);
       if (this.online && this.netSend) this.netSend({ t: "down" });
-      if (this.botScore >= WIN_SCORE) this.finish(false);
+      if (this.mission === "gunfight" && this.botScore >= this.scoreGoal()) this.finish(false);
       else this.promptLoadout();
     }
   }
@@ -1676,7 +2103,7 @@ export class Game {
       bot.height = bot.netH ?? bot.height;
       bot.alive = bot.netAlive ?? bot.alive;
       bot.mesh.position.set(bot.x, bot.y, bot.z);
-      bot.mesh.rotation.y = bot.yaw;
+      bot.mesh.rotation.y = bot.yaw + Math.PI;
       bot.mesh.rotation.x = bot.alive ? 0 : 1.2;
       if (bot.mesh.userData.sprite) bot.mesh.userData.sprite.visible = bot.alive;
       return;
@@ -1837,11 +2264,10 @@ export class Game {
     }
 
     bot.mesh.position.set(bot.x, 0, bot.z);
-    bot.mesh.rotation.y = bot.yaw;
+    bot.mesh.rotation.y = bot.yaw + Math.PI;
+    bot.mesh.rotation.x = 0;
     bot.phase += dt * (bot.moving ? 9 : 2);
-    const swing = Math.sin(bot.phase) * (bot.moving ? 0.65 : 0.04);
-    bot.mesh.userData.legL.rotation.x = swing;
-    bot.mesh.userData.legR.rotation.x = -swing;
+    poseFighter(bot.mesh, bot.phase, bot.moving);
   }
 
   botCanSee(bot, dist) {
@@ -2141,7 +2567,7 @@ export class Game {
       this.youScore += 1;
       this.audio.kill();
       this.pushFeed("You eliminated Player");
-      if (this.youScore >= WIN_SCORE) this.finish(true);
+      if (this.youScore >= this.scoreGoal()) this.finish(true);
     }
   }
 
@@ -2161,6 +2587,10 @@ export class Game {
     const ammo = this.ammo[weapon.id];
     document.getElementById("score-you").textContent = String(this.youScore);
     document.getElementById("score-bots").textContent = String(this.botScore);
+    const objective = document.getElementById("objective");
+    if (objective) objective.textContent = this.objectiveText();
+    const coinHud = document.getElementById("coin-hud");
+    if (coinHud) coinHud.textContent = String(this.purse || 0);
     document.getElementById("hp-num").textContent = String(Math.ceil(this.player.health));
     document.getElementById("armor-num").textContent = String(Math.ceil(this.player.armor));
     document.getElementById("hp-fill").style.width = `${clamp(this.player.health, 0, 100)}%`;
@@ -2204,6 +2634,23 @@ export class Game {
       if (box.maxy - box.miny < 0.4 && box.miny > 3) continue;
       ctx.fillRect(toX(box.minx), toY(box.minz), (box.maxx - box.minx) * scale, (box.maxz - box.minz) * scale);
     }
+    if (this.layout?.sites) {
+      ctx.fillStyle = "#f2c14b";
+      for (const site of this.layout.sites) {
+        ctx.beginPath();
+        ctx.arc(toX(site.x), toY(site.z), 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (this.layout?.rescue && this.mission === "hostage") {
+      ctx.strokeStyle = "#7dffb3";
+      ctx.strokeRect(toX(this.layout.rescue.x) - 6, toY(this.layout.rescue.z) - 6, 12, 12);
+    }
+    for (const hostage of this.hostages || []) {
+      if (hostage.saved) continue;
+      ctx.fillStyle = "#9ecbff";
+      ctx.fillRect(toX(hostage.x) - 2, toY(hostage.z) - 2, 4, 4);
+    }
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       ctx.fillStyle = "#ff5a3c";
@@ -2233,6 +2680,13 @@ export class Game {
     if (event.code.startsWith("Digit")) {
       const picked = this.loadoutWeapons()[Number(event.code.slice(5)) - 1];
       if (picked) this.switchTo(weapons.findIndex((weapon) => weapon.id === picked.id));
+    }
+    if (event.code === "KeyT") {
+      this.thirdPerson = !this.thirdPerson;
+      if (this.options) this.options.thirdPerson = this.thirdPerson;
+      this.banner = this.thirdPerson ? "Third person" : "First person";
+      this.bannerTime = 0.8;
+      if (this.onThird) this.onThird(this.thirdPerson);
     }
     if (event.code === "KeyB") {
       this.aimbot = !this.aimbot;
@@ -2281,7 +2735,9 @@ export class Game {
       this.bannerTime = 1;
     }
     if (event.code === "KeyE") {
-      if (weapons[this.weaponIndex].id === "knife") this.backstab();
+      if (this.tryUse()) {
+        /* hold E on a bomb, or tap E to grab a hostage */
+      } else if (weapons[this.weaponIndex].id === "knife") this.backstab();
       else this.aimToggle = !this.aimToggle;
     }
     if (event.code === "KeyR") this.startReload();
