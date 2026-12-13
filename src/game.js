@@ -189,6 +189,62 @@ function crystalMaterial() {
   return material;
 }
 
+function auraMaterial(color, opacity) {
+  const material = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  material.userData.aura = true;
+  return material;
+}
+
+const ORBIT_UP = new THREE.Vector3(0, 1, 0);
+const ORBIT_OUT = new THREE.Vector3();
+
+function addCrystalAura(parent, { length, centerZ, rings = 8, count = 8, scale = 1 }) {
+  const aura = new THREE.Group();
+  const gemMat = auraMaterial("#d7c4ff", 0.38);
+  const spikeMat = auraMaterial("#b7efff", 0.28);
+  const gemGeo = new THREE.OctahedronGeometry(0.02 * scale, 0);
+  const bigGeo = new THREE.OctahedronGeometry(0.03 * scale, 0);
+  const spikeGeo = new THREE.ConeGeometry(0.008 * scale, 0.07 * scale, 5);
+  for (let ring = 0; ring < rings; ring += 1) {
+    const along = rings === 1 ? 0.5 : ring / (rings - 1);
+    const z = centerZ + length * 0.5 - along * length;
+    const radius = (0.09 + Math.sin(along * Math.PI) * 0.02) * scale;
+    for (let i = 0; i < count; i += 1) {
+      const kind = (i + ring) % 3;
+      const mesh = new THREE.Mesh(kind === 0 ? spikeGeo : kind === 1 ? bigGeo : gemGeo, kind === 0 ? spikeMat : gemMat);
+      mesh.userData.orbit = {
+        angle: (i / count) * Math.PI * 2 + ring * 0.5,
+        radius: radius * (kind === 1 ? 1.18 : 1),
+        z,
+        spin: (ring % 2 === 0 ? 0.95 : -0.72) * (0.75 + along),
+        phase: i * 0.8 + ring * 0.35,
+        size: (kind === 1 ? 1.05 : 0.8) * (0.85 + (i % 3) * 0.1),
+      };
+      poseOrbitCrystal(mesh, 0);
+      aura.add(mesh);
+    }
+  }
+  parent.add(aura);
+  return aura;
+}
+
+function poseOrbitCrystal(mesh, time) {
+  const orbit = mesh.userData.orbit;
+  const angle = orbit.angle + time * orbit.spin;
+  const breathe = orbit.radius * (1 + Math.sin(time * 2.3 + orbit.phase) * 0.16);
+  mesh.position.set(Math.cos(angle) * breathe, Math.sin(angle) * breathe, orbit.z + Math.sin(time * 1.5 + orbit.phase) * 0.02);
+  ORBIT_OUT.set(Math.cos(angle), Math.sin(angle), 0.14).normalize();
+  mesh.quaternion.setFromUnitVectors(ORBIT_UP, ORBIT_OUT);
+  mesh.rotateZ(time * 1.8 + orbit.phase);
+  mesh.scale.setScalar(orbit.size * (0.86 + Math.sin(time * 3 + orbit.phase) * 0.14));
+}
+
 function trailMaterial() {
   const canvas = document.createElement("canvas");
   canvas.width = 128;
@@ -291,6 +347,8 @@ function createViewModel(weaponId, skin) {
     const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.02, 0.95), trail);
     ribbon.position.set(0.02, -0.015, -0.55);
     sniper.add(ribbon);
+    const aura = addCrystalAura(sniper, { length: 1.15, centerZ: -0.55, rings: 8, count: 8, scale: 1 });
+    aura.position.set(0.02, 0.055, 0);
     sniper.position.set(0.0, 0.03, -0.05);
     group.add(sniper);
   } else {
@@ -329,6 +387,8 @@ function createBotMesh(weaponId) {
     longGun.emissiveIntensity = 0.4;
     addBox(group, 0.06, 0.06, 0.95, longGun, 0.2, 1.02, -0.42);
     addBox(group, 0.05, 0.07, 0.22, crystalMaterial(), 0.2, 1.12, -0.28);
+    const aura = addCrystalAura(group, { length: 1.05, centerZ: 0, rings: 5, count: 6, scale: 0.72 });
+    aura.position.set(0.2, 1.05, -0.42);
   } else {
     addBox(group, 0.08, 0.08, 0.42, gunMat, 0.22, 0.98, -0.22);
   }
@@ -588,6 +648,8 @@ export class Game {
     this.camera.fov = 72;
     this.camera.clear();
     this.viewRoot = new THREE.Group();
+    this.viewRoot.position.set(0.16, -0.1, -0.48);
+    this.viewRoot.scale.setScalar(1.2);
     this.viewModels = weapons.map((weapon) => {
       const model = createViewModel(weapon.id, skin);
       model.visible = weapon.id === "rifle";
@@ -780,12 +842,15 @@ export class Game {
     this.viewRoot.rotation.x = -player.kick;
     this.viewRoot.visible = !sniperScope && player.alive;
     if (weapon.id === "sniper") {
-      const pulse = 0.7 + Math.sin(performance.now() / 170) * 0.3;
+      const time = performance.now() / 1000;
+      const pulse = 0.7 + Math.sin(time * 6) * 0.3;
       this.viewModels[this.weaponIndex].traverse((obj) => {
+        if (obj.userData.orbit) poseOrbitCrystal(obj, time);
         const material = obj.material;
         if (!material) return;
         if (material.userData.crystal) material.emissiveIntensity = pulse;
-        if (material.userData.flow && material.map) material.map.offset.x = (performance.now() / 380) % 1;
+        if (material.userData.aura) material.opacity = 0.28 + Math.sin(time * 2.4) * 0.08;
+        if (material.userData.flow && material.map) material.map.offset.x = (time * 2.6) % 1;
       });
     }
 
@@ -1008,6 +1073,12 @@ export class Game {
   }
 
   updateBot(bot, dt) {
+    if (bot.mesh) {
+      const time = performance.now() / 1000;
+      bot.mesh.traverse((obj) => {
+        if (obj.userData.orbit) poseOrbitCrystal(obj, time);
+      });
+    }
     bot.cooldown = Math.max(0, bot.cooldown - dt);
     bot.strafeTimer -= dt;
     if (bot.strafeTimer <= 0) {

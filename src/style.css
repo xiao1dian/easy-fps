@@ -405,6 +405,10 @@ kbd {
   text-align: center;
 }
 
+#overlay[hidden] {
+  display: none;
+}
+
 #overlay h2 {
   color: var(--text);
   font-size: 64px;
