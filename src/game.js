@@ -451,14 +451,18 @@ function createViewModel(weaponId, skin) {
     const lens = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), ice);
     lens.position.set(0.02, 0.1, -0.15);
     sniper.add(lens);
-    const mag = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.09, 6), matter);
-    mag.rotation.z = Math.PI / 2;
-    mag.position.set(0.11, 0.02, 0.05);
+    const mag = new THREE.Group();
+    mag.position.set(0.02, -0.17, 0.02);
+    mag.rotation.x = 0.22;
+    const magBody = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.15, 6), crystal);
+    magBody.scale.set(1.05, 1, 0.5);
+    mag.add(magBody);
+    const magCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), ice);
+    magCap.scale.set(1.1, 0.45, 0.55);
+    magCap.position.set(0, -0.082, 0);
+    mag.add(magCap);
     sniper.add(mag);
-    const magCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), ice);
-    magCap.position.set(0.16, 0.02, 0.05);
-    sniper.add(magCap);
-    attachReload(group, [mag, magCap], reloadHand, new THREE.Vector3(-0.06, 0.05, 0.12), new THREE.Vector3(0.04, -0.04, 0.06));
+    attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.04, -0.08, 0.1), new THREE.Vector3(0.03, -0.05, 0.05));
     [[0.055, 0.055, -0.42, 0.03, 0.6], [-0.03, 0.06, -0.58, 0.024, 1.1], [0.04, -0.01, -0.22, 0.026, 0.3], [0.0, 0.15, 0.04, 0.022, 0.8]].forEach(([x, y, z, size, spin]) => {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(size, 0), crystal);
       shard.scale.set(0.7, 0.7, 1.6);
