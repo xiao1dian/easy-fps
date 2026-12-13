@@ -355,37 +355,46 @@ function createViewModel(weaponId, skin) {
     ice.emissive.set("#b7e6ff");
     const matter = darkMatterMaterial();
     const knife = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.006, 6, 16), crystal);
-    ring.position.set(0.07, -0.07, 0.02);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 8, 20), crystal);
     knife.add(ring);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.07, 6), matter);
-    handle.position.set(0.07, -0.02, 0.0);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.08, 6), matter);
+    handle.position.set(0, 0.055, 0);
     knife.add(handle);
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.004, 4, 22, Math.PI * 0.95), ice);
-    edge.position.set(-0.02, 0.04, -0.04);
-    edge.rotation.z = 0.55;
+    const clawRadius = 0.092;
+    const clawArc = Math.PI * 0.9;
+    const clawCenter = new THREE.Vector3(0, 0.018, 0);
+    const claw = new THREE.Mesh(new THREE.TorusGeometry(clawRadius, 0.011, 6, 28, clawArc), crystal);
+    claw.position.copy(clawCenter);
+    claw.rotation.z = Math.PI / 2;
+    knife.add(claw);
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(clawRadius + 0.004, 0.0035, 4, 28, clawArc), ice);
+    edge.position.copy(clawCenter);
+    edge.rotation.z = Math.PI / 2;
     knife.add(edge);
-    const arc = Math.PI * 0.95;
-    const radius = 0.11;
-    const twist = 0.55;
-    for (let i = 0; i < 8; i += 1) {
-      const ang = (i / 7) * arc;
-      const lx = Math.cos(ang) * radius;
-      const ly = Math.sin(ang) * radius;
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.016 - (i / 7) * 0.006, 0), i % 2 ? ice : crystal);
-      gem.position.set(
-        -0.02 + lx * Math.cos(twist) - ly * Math.sin(twist),
-        0.04 + lx * Math.sin(twist) + ly * Math.cos(twist),
-        -0.04
-      );
-      gem.rotation.set(0.5, ang, twist + ang);
+    const pointOnClaw = (t) => {
+      const ang = t * clawArc;
+      const lx = Math.cos(ang) * clawRadius;
+      const ly = Math.sin(ang) * clawRadius;
+      return new THREE.Vector3(clawCenter.x - ly, clawCenter.y + lx, 0);
+    };
+    [0.28, 0.55, 0.78].forEach((t, index) => {
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.012 - index * 0.002, 0), index === 1 ? ice : crystal);
+      gem.position.copy(pointOnClaw(t));
+      gem.scale.set(0.7, 1.3, 0.45);
       knife.add(gem);
-    }
-    knife.position.set(0.04, -0.08, -0.06);
-    knife.scale.setScalar(1.4);
+    });
+    const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), ice);
+    tip.position.copy(pointOnClaw(1));
+    tip.scale.set(0.55, 1.6, 0.4);
+    knife.add(tip);
+    knife.position.set(0.1, -0.05, -0.04);
+    knife.rotation.z = 1.15;
+    knife.scale.setScalar(1.45);
+    knife.userData.rest = knife.position.clone();
+    knife.userData.restRot = 1.15;
     group.add(knife);
     group.userData.blade = knife;
-    addCrystalAura(knife, { length: 0.14, centerZ: -0.02, rings: 3, count: 6, scale: 0.42 });
+    addCrystalAura(knife, { length: 0.12, centerZ: 0.04, rings: 2, count: 5, scale: 0.32 });
   } else if (weaponId === "pistol") {
     addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
@@ -1004,17 +1013,23 @@ export class Game {
     }
     const blade = this.viewModels[this.weaponIndex].userData.blade;
     if (blade && weapon.id === "knife") {
+      const rest = blade.userData.rest;
       if (this.inspect > 0) {
         const t = 1 - this.inspect / this.inspectDur;
-        const rise = Math.sin(Math.min(1, t) * Math.PI);
-        blade.rotation.z = t * Math.PI * 8;
-        this.viewRoot.position.y += rise * 0.05;
-        this.viewRoot.position.z += rise * 0.08;
+        const show = Math.sin(Math.min(1, t) * Math.PI);
+        const smooth = t * t * (3 - 2 * t);
+        blade.rotation.z = blade.userData.restRot + smooth * Math.PI * 4;
+        blade.rotation.y = show * 0.7;
+        blade.position.set(rest.x - show * 0.06, rest.y + show * 0.12, rest.z + show * 0.04);
       } else if (this.slash > 0) {
         const u = 1 - this.slash / 0.34;
-        blade.rotation.z = Math.sin(u * Math.PI) * 2.5;
+        const swing = Math.sin(u * Math.PI);
+        blade.rotation.z = blade.userData.restRot + swing * 2.1;
+        blade.rotation.y = 0;
+        blade.position.set(rest.x, rest.y + swing * 0.03, rest.z - swing * 0.04);
       } else {
-        blade.rotation.z = 0;
+        blade.rotation.set(0, 0, blade.userData.restRot);
+        blade.position.copy(rest);
       }
     }
     const viewModel = this.viewModels[this.weaponIndex];
@@ -1111,6 +1126,26 @@ export class Game {
       }
     }
     if (weapon.magSize && ammo.mag <= 0) this.startReload();
+    if (weapon.id === "knife" && !this.confirmedHit) this.stabNearby(player, weapon);
+  }
+
+  stabNearby(player, weapon) {
+    let best = null;
+    let bestDist = weapon.range;
+    const fx = -Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const dx = bot.x - player.x;
+      const dz = bot.z - player.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > bestDist || dist < 0.15) continue;
+      const facing = (fx * dx + fz * dz) / dist;
+      if (facing < 0.05) continue;
+      best = bot;
+      bestDist = dist;
+    }
+    if (best) this.damageBot(best, weapon.damage, false);
   }
 
   spreadDir(yaw, pitch, spread) {
@@ -1132,7 +1167,7 @@ export class Game {
     if (fromPlayer) {
       for (const bot of this.bots) {
         if (!bot.alive) continue;
-        const actorHit = this.rayActor(origin, dir, bot);
+        const actorHit = this.rayActor(origin, dir, bot, weapon.id === "knife" ? 0.55 : 0);
         if (actorHit && actorHit.dist < limit) {
           limit = actorHit.dist;
           hit = { kind: "bot", bot, head: actorHit.head, dist: actorHit.dist };
@@ -1173,7 +1208,7 @@ export class Game {
     this.slash = 0.34;
     this.shotCooldown = 0.55;
     let best = null;
-    let bestDist = 2.5;
+    let bestDist = 4.2;
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       const dist = Math.hypot(player.x - bot.x, player.z - bot.z);
@@ -1481,16 +1516,16 @@ export class Game {
     return wall == null || wall > length - 0.25;
   }
 
-  rayActor(origin, dir, actor) {
+  rayActor(origin, dir, actor, extra = 0) {
     const x = actor.x;
     const z = actor.z;
     const feet = actor.y;
     const height = actor.height || STAND_H;
     const headY = feet + height - 0.16;
-    const head = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, x, headY, z, 0.18);
+    const head = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, x, headY, z, 0.18 + extra * 0.6);
     const body = rayCapsule(
       origin.x, origin.y, origin.z, dir.x, dir.y, dir.z,
-      x, z, feet + 0.15, feet + height - 0.32, 0.3
+      x, z, feet + 0.15, feet + height - 0.32, 0.3 + extra
     );
     if (head == null && body == null) return null;
     if (head != null && (body == null || head <= body)) return { dist: head, head: true };
