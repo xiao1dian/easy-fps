@@ -245,7 +245,6 @@ export class Game {
     this.lmb = false;
     this.rmb = false;
     this.held = false;
-    this.armedLock = false;
     this.scene = null;
     this.solids = [];
     this.bots = [];
@@ -315,7 +314,6 @@ export class Game {
     this.build(options);
     this.hud.hidden = false;
     this.overlay.hidden = true;
-    this.armedLock = false;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -336,7 +334,6 @@ export class Game {
   }
 
   onPrimary() {
-    if (this.mode === "paused") this.canvas.requestPointerLock();
     if (this.mode === "ended") {
       const options = this.options;
       this.canvas.requestPointerLock();
@@ -346,23 +343,8 @@ export class Game {
 
   onPointerLock() {
     const locked = document.pointerLockElement === this.canvas;
-    if (locked) this.armedLock = true;
-    if (!locked && this.mode === "playing" && this.armedLock) this.pause();
-    if (locked && this.mode === "paused") {
-      this.mode = "playing";
-      this.overlay.hidden = true;
-      this.last = performance.now();
-    }
-  }
-
-  pause() {
-    if (this.mode !== "playing") return;
-    this.mode = "paused";
-    this.releaseInput();
-    this.overlayTitle.textContent = "Paused";
-    this.overlayText.textContent = "Click Resume to jump back in.";
-    this.overlayPrimary.textContent = "Resume";
-    this.overlay.hidden = false;
+    if (!locked) this.releaseInput();
+    this.last = performance.now();
   }
 
   finish(win) {
@@ -545,7 +527,9 @@ export class Game {
   frame(now) {
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0);
     this.last = now;
-    if (this.mode === "playing" && this.scene) this.update(dt);
+    const locked = document.pointerLockElement === this.canvas;
+    if (this.mode === "playing" && locked && this.scene) this.update(dt);
+    else if (this.mode === "playing" && this.bannerEl) this.bannerEl.textContent = "Click to play";
     if (this.scene) this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -1313,6 +1297,7 @@ export class Game {
   onKeyDown(event) {
     if (event.code === "Escape") return;
     if (this.mode !== "playing" || !this.player?.alive) return;
+    if (document.pointerLockElement !== this.canvas) return;
     if (event.repeat) return;
     this.keys[event.code] = true;
     if (event.code.startsWith("Digit")) {
@@ -1325,6 +1310,7 @@ export class Game {
 
   onMouseDown(event) {
     if (this.mode !== "playing") return;
+    if (document.pointerLockElement !== this.canvas) return;
     if (event.button === 0) this.lmb = true;
     if (event.button === 2) this.rmb = true;
   }
@@ -1348,6 +1334,7 @@ export class Game {
 
   onWheel(event) {
     if (this.mode !== "playing" || !this.player?.alive) return;
+    if (document.pointerLockElement !== this.canvas) return;
     const dir = event.deltaY > 0 ? 1 : -1;
     this.switchTo((this.weaponIndex + dir + weapons.length) % weapons.length);
   }
