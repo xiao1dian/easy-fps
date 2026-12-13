@@ -689,23 +689,22 @@ function createViewModel(weaponId, skin) {
     const shield = new THREE.Group();
     shield.position.set(0.02, 0.03, -0.32);
     shield.userData.shield = true;
-    const fieldMat = auraMaterial("#f7feff", 0.2);
-    fieldMat.blending = THREE.AdditiveBlending;
+    const fieldMat = auraMaterial("#8ecfff", 0.18);
     fieldMat.userData.aura = false;
     const field = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), fieldMat);
     field.scale.set(0.62, 0.46, 2.35);
     shield.add(field);
-    const veilMat = auraMaterial("#e9fdff", 0.12);
-    veilMat.blending = THREE.AdditiveBlending;
+    const veilMat = auraMaterial("#c9b0ff", 0.14);
     veilMat.userData.aura = false;
     const veil = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), veilMat);
     veil.scale.set(0.78, 0.56, 2.55);
     shield.add(veil);
-    const rippleMat = auraMaterial("#f4feff", 0.35);
-    rippleMat.blending = THREE.AdditiveBlending;
-    rippleMat.userData.aura = false;
+    const rippleBlue = auraMaterial("#b7e6ff", 0.22);
+    rippleBlue.userData.aura = false;
+    const ripplePurple = auraMaterial("#d7c2ff", 0.22);
+    ripplePurple.userData.aura = false;
     for (let i = 0; i < 3; i += 1) {
-      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.004, 6, 28), rippleMat.clone());
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.003, 6, 28), (i % 2 ? ripplePurple : rippleBlue).clone());
       ripple.userData.ripple = { offset: i / 3 };
       shield.add(ripple);
     }
@@ -1306,7 +1305,7 @@ export class Game {
         if (obj.userData.ripple) {
           const travel = (time * 0.38 + obj.userData.ripple.offset) % 1;
           obj.position.z = -0.46 + travel * 0.92;
-          obj.material.opacity = Math.sin(travel * Math.PI) * 0.42;
+          obj.material.opacity = Math.sin(travel * Math.PI) * 0.28;
         }
         const material = obj.material;
         if (!material) return;
