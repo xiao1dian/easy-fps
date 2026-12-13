@@ -81,7 +81,7 @@ h2 {
   gap: 10px;
 }
 
-.cards button, .choices button, .swatches button, #play, #overlay button {
+.cards button, .choices button, .swatches button, #play, #overlay button, #spawn {
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--text);
@@ -113,8 +113,25 @@ h2 {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.choices button, #play, #overlay button {
+.choices button, #play, #overlay button, #spawn {
   padding: 10px 16px;
+}
+
+.choices button {
+  min-width: 148px;
+  text-align: left;
+}
+
+.choices button strong {
+  display: block;
+  font-family: Rajdhani, sans-serif;
+  font-size: 22px;
+}
+
+.choices button span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .swatches button {
@@ -420,6 +437,44 @@ kbd {
 #overlay .row { display: flex; gap: 10px; justify-content: center; }
 
 #overlay button { pointer-events: auto; }
+
+#round-loadout {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 8, 12, 0.72);
+  pointer-events: auto;
+}
+
+#round-loadout[hidden] { display: none; }
+
+#round-loadout .sheet {
+  width: min(720px, calc(100% - 32px));
+  padding: 28px;
+  border-radius: 16px;
+  background: #171b22;
+  border: 1px solid var(--line);
+}
+
+#round-loadout h2 {
+  color: var(--text);
+  font-size: 48px;
+  margin: 0 0 6px;
+}
+
+#round-loadout p { margin: 0 0 8px; color: var(--muted); }
+
+#round-loadout h3 {
+  margin: 16px 0 8px;
+  font-family: Rajdhani, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+#spawn { margin-top: 18px; }
 
 @media (max-width: 640px) {
   .vital { grid-template-columns: 48px 110px 36px; }

@@ -400,6 +400,15 @@ function createViewModel(weaponId, skin) {
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
     const mag = addBox(group, 0.03, 0.08, 0.05, accent, 0.04, -0.08, 0.02);
     attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.1, 0.12, 0.04), new THREE.Vector3(0.04, -0.05, 0.07));
+  } else if (weaponId === "revolver") {
+    addBarrel(group, 0.015, 0.2, dark, 0.04, -0.015, -0.1);
+    addBox(group, 0.046, 0.055, 0.1, primary, 0.04, -0.02, 0.04);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 8), accent);
+    drum.rotation.z = Math.PI / 2;
+    drum.position.set(0.04, -0.015, -0.01);
+    group.add(drum);
+    addBox(group, 0.028, 0.07, 0.04, dark, 0.04, -0.07, 0.03);
+    attachReload(group, [drum], reloadHand, new THREE.Vector3(-0.08, 0.1, 0.06), new THREE.Vector3(0.03, -0.04, 0.05));
   } else if (weaponId === "smg") {
     addBarrel(group, 0.02, 0.28, dark, 0.03, 0.0, -0.12);
     addBox(group, 0.07, 0.08, 0.22, primary, 0.03, -0.01, 0.06);
@@ -705,7 +714,11 @@ export class Game {
     this.botScore = 0;
     this.feed = [];
     this.effects = [];
-    this.weaponIndex = 3;
+    const loadout = options.loadout || { primary: "rifle", secondary: "pistol" };
+    this.primaryId = loadout.primary;
+    this.secondaryId = loadout.secondary;
+    this.choosing = false;
+    this.weaponIndex = weapons.findIndex((weapon) => weapon.id === this.primaryId);
     this.shotCooldown = 0;
     this.reloadTimer = 0;
     this.banner = map.name;
@@ -805,7 +818,7 @@ export class Game {
     this.viewRoot.scale.setScalar(1.2);
     this.viewModels = weapons.map((weapon) => {
       const model = createViewModel(weapon.id, skin);
-      model.visible = weapon.id === "rifle";
+      model.visible = weapon.id === this.primaryId;
       this.viewRoot.add(model);
       return model;
     });
@@ -823,9 +836,7 @@ export class Game {
       this.bots.push(this.makeBot(LOADOUTS[i], spot[0] + jitter, spot[1], i));
     }
 
-    this.hotbarEl.innerHTML = weapons
-      .map((weapon, index) => `<span data-slot="${index}"><b>${index + 1}</b>${weapon.name}</span>`)
-      .join("");
+    this.paintHotbar();
     this.syncHud();
   }
 
@@ -889,8 +900,10 @@ export class Game {
     if (!player.alive) {
       this.viewRoot.visible = false;
       this.scoping = false;
-      player.deathTimer -= dt;
-      if (player.deathTimer <= 0) this.respawnPlayer();
+      if (!this.choosing) {
+        player.deathTimer -= dt;
+        if (player.deathTimer <= 0) this.respawnPlayer();
+      }
     } else {
       this.updatePlayer(dt);
       this.updateTrigger(dt);
@@ -1290,7 +1303,32 @@ export class Game {
       this.bannerTime = 2;
       this.pushFeed(`${bot?.name ?? "Bot"} eliminated you`);
       if (this.botScore >= WIN_SCORE) this.finish(false);
+      else this.promptLoadout();
     }
+  }
+
+  loadoutWeapons() {
+    return [this.primaryId, this.secondaryId, "knife"].map((id) => weapons.find((weapon) => weapon.id === id));
+  }
+
+  paintHotbar() {
+    this.hotbarEl.innerHTML = this.loadoutWeapons()
+      .map((weapon, index) => `<span><b>${index + 1}</b>${weapon.name}</span>`)
+      .join("");
+  }
+
+  applyLoadout(primaryId, secondaryId) {
+    this.primaryId = primaryId;
+    this.secondaryId = secondaryId;
+    if (this.options) this.options.loadout = { primary: primaryId, secondary: secondaryId };
+    this.paintHotbar();
+  }
+
+  promptLoadout() {
+    this.choosing = true;
+    this.releaseInput();
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    if (this.onLoadout) this.onLoadout();
   }
 
   respawnPlayer() {
@@ -1311,7 +1349,18 @@ export class Game {
       this.ammo[weapon.id] = { mag: weapon.magSize, reserve: weapon.reserve };
     }
     this.reloadTimer = 0;
+    this.choosing = false;
     this.viewModels.forEach((model) => resetReload(model));
+    const index = weapons.findIndex((weapon) => weapon.id === this.primaryId);
+    this.weaponIndex = index;
+    this.viewModels.forEach((model, modelIndex) => {
+      model.visible = modelIndex === index;
+    });
+    this.scoping = false;
+    this.viewRoot.visible = true;
+    this.camera.position.set(player.x, player.height - EYE_DROP, player.z);
+    this.camera.rotation.y = player.yaw;
+    this.camera.rotation.x = player.pitch;
     this.banner = "Back in";
     this.bannerTime = 0.8;
   }
@@ -1640,7 +1689,7 @@ export class Game {
   }
 
   switchTo(index) {
-    if (index === this.weaponIndex || this.mode !== "playing" || !this.player?.alive) return;
+    if (index < 0 || index >= weapons.length || index === this.weaponIndex || this.mode !== "playing" || !this.player?.alive) return;
     this.weaponIndex = index;
     this.viewModels.forEach((model) => resetReload(model));
     this.reloadTimer = 0;
@@ -1760,8 +1809,9 @@ export class Game {
     this.scopeEl.hidden = !sniperScope;
     const hurt = Math.max(this.player.hurt, this.player.health < 35 ? (35 - this.player.health) / 70 : 0);
     this.hurtEl.style.opacity = String(clamp(hurt, 0, 0.85));
+    const heldId = weapons[this.weaponIndex].id;
     [...this.hotbarEl.children].forEach((slot, index) => {
-      slot.classList.toggle("on", index === this.weaponIndex);
+      slot.classList.toggle("on", this.loadoutWeapons()[index]?.id === heldId);
     });
     this.killfeedEl.replaceChildren();
     for (const entry of this.feed) {
@@ -1813,8 +1863,8 @@ export class Game {
     if (event.repeat) return;
     this.keys[event.code] = true;
     if (event.code.startsWith("Digit")) {
-      const index = Number(event.code.slice(5)) - 1;
-      if (index >= 0 && index < weapons.length) this.switchTo(index);
+      const picked = this.loadoutWeapons()[Number(event.code.slice(5)) - 1];
+      if (picked) this.switchTo(weapons.findIndex((weapon) => weapon.id === picked.id));
     }
     if (event.code === "KeyC" && this.player.onGround && this.player.slide <= 0) {
       let ix = 0;
@@ -1894,7 +1944,10 @@ export class Game {
     if (this.mode !== "playing" || !this.player?.alive) return;
     if (document.pointerLockElement !== this.canvas) return;
     const dir = event.deltaY > 0 ? 1 : -1;
-    this.switchTo((this.weaponIndex + dir + weapons.length) % weapons.length);
+    const list = this.loadoutWeapons();
+    const current = Math.max(0, list.findIndex((weapon) => weapon.id === weapons[this.weaponIndex].id));
+    const next = list[(current + dir + list.length) % list.length];
+    this.switchTo(weapons.findIndex((weapon) => weapon.id === next.id));
   }
 
   clearScene() {

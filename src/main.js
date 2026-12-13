@@ -23,7 +23,29 @@ const gunParts = document.querySelectorAll("#skin-preview .gun i");
 
 let mapId = maps[0].id;
 let skinId = skins[0].id;
+let primaryId = "rifle";
+let secondaryId = "pistol";
 const botCount = 1;
+
+const primaries = [
+  { id: "sniper", name: "Sniper", blurb: "Sniper" },
+  { id: "rifle", name: "Ranger", blurb: "Machine gun" },
+  { id: "shotgun", name: "Breacher", blurb: "Shotgun" },
+  { id: "smg", name: "Spectre", blurb: "Assault rifle" },
+];
+const secondaries = [
+  { id: "pistol", name: "Viper-9", blurb: "Pistol" },
+  { id: "revolver", name: "Revolver", blurb: "Revolver" },
+];
+const melee = [{ id: "knife", name: "Karambit", blurb: "Melee" }];
+
+const primaryList = document.getElementById("primary-list");
+const secondaryList = document.getElementById("secondary-list");
+const meleeList = document.getElementById("melee-list");
+const roundPrimary = document.getElementById("round-primary");
+const roundSecondary = document.getElementById("round-secondary");
+const roundMelee = document.getElementById("round-melee");
+const roundLoadout = document.getElementById("round-loadout");
 
 function paintSkin(skin) {
   skinLabel.textContent = skin.name;
@@ -66,6 +88,39 @@ skins.forEach((skin) => {
   skinList.appendChild(button);
 });
 
+function addChoices(containers, items, pick) {
+  containers.forEach((container) => {
+    items.forEach((item) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.id = item.id;
+      button.innerHTML = `<strong>${item.name}</strong><span>${item.blurb}</span>`;
+      button.addEventListener("click", () => pick(item.id));
+      container.appendChild(button);
+    });
+  });
+}
+
+function paintLoadout() {
+  mark(primaryList, primaryId);
+  mark(roundPrimary, primaryId);
+  mark(secondaryList, secondaryId);
+  mark(roundSecondary, secondaryId);
+  mark(meleeList, "knife");
+  mark(roundMelee, "knife");
+}
+
+addChoices([primaryList, roundPrimary], primaries, (id) => {
+  primaryId = id;
+  paintLoadout();
+});
+addChoices([secondaryList, roundSecondary], secondaries, (id) => {
+  secondaryId = id;
+  paintLoadout();
+});
+addChoices([meleeList, roundMelee], melee, () => {});
+paintLoadout();
+
 mark(mapList, mapId);
 mark(skinList, skinId);
 paintSkin(skins[0]);
@@ -76,6 +131,10 @@ try {
   game = new Game(document.getElementById("view"), audio);
   game.onQuit = () => {
     menu.hidden = false;
+    roundLoadout.hidden = true;
+  };
+  game.onLoadout = () => {
+    roundLoadout.hidden = false;
   };
 } catch (error) {
   play.disabled = true;
@@ -87,6 +146,16 @@ play.addEventListener("click", () => {
   if (!game) return;
   audio.resume();
   menu.hidden = true;
-  game.start({ mapId, skinId, botCount });
+  roundLoadout.hidden = true;
+  game.start({ mapId, skinId, botCount, loadout: { primary: primaryId, secondary: secondaryId } });
+  document.getElementById("view").requestPointerLock();
+});
+
+document.getElementById("spawn").addEventListener("click", () => {
+  if (!game) return;
+  audio.resume();
+  roundLoadout.hidden = true;
+  game.applyLoadout(primaryId, secondaryId);
+  game.respawnPlayer();
   document.getElementById("view").requestPointerLock();
 });

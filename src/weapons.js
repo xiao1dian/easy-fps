@@ -46,6 +46,29 @@ export const weapons = [
     scope: false,
   },
   {
+    id: "revolver",
+    name: "Revolver",
+    kind: "semi",
+    auto: false,
+    damage: 62,
+    headMul: 1.8,
+    range: 65,
+    cooldown: 0.62,
+    pellets: 1,
+    baseSpread: 0.003,
+    moveSpread: 0.02,
+    bloom: 0.004,
+    recoil: 0.045,
+    magSize: 6,
+    reserve: 30,
+    reload: 2.35,
+    falloffStart: 16,
+    falloffEnd: 42,
+    minMul: 0.7,
+    moveMul: 0.9,
+    scope: false,
+  },
+  {
     id: "smg",
     name: "Spectre",
     kind: "auto",
@@ -141,5 +164,5 @@ export const weapons = [
 ];
 
 export function weaponById(id) {
-  return weapons.find((weapon) => weapon.id === id) ?? weapons[3];
+  return weapons.find((weapon) => weapon.id === id) ?? weapons.find((weapon) => weapon.id === "rifle");
 }

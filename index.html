@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=14" />
+    <link rel="stylesheet" href="./src/style.css?v=15" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -83,6 +83,21 @@
       </section>
 
       <section>
+        <h2>Primary</h2>
+        <div id="primary-list" class="choices"></div>
+      </section>
+
+      <section>
+        <h2>Secondary</h2>
+        <div id="secondary-list" class="choices"></div>
+      </section>
+
+      <section>
+        <h2>Melee</h2>
+        <div id="melee-list" class="choices"></div>
+      </section>
+
+      <section>
         <h2>Skin</h2>
         <div id="skin-list" class="swatches"></div>
         <div id="skin-preview" class="preview">
@@ -106,7 +121,7 @@
         <li><kbd>Click</kbd> shoot</li>
         <li><kbd>E</kbd> or right click scope, or backstab with the knife</li>
         <li><kbd>R</kbd> reload</li>
-        <li><kbd>1</kbd>–<kbd>6</kbd> weapons</li>
+        <li><kbd>1</kbd> primary <kbd>2</kbd> secondary <kbd>3</kbd> karambit</li>
         <li><kbd>Shift</kbd> walk</li>
         <li><kbd>Ctrl</kbd> crouch</li>
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>C</kbd> slide</li>
@@ -116,6 +131,20 @@
       </ul>
     </main>
 
-    <script type="module" src="./src/main.js?v=22"></script>
+    <div id="round-loadout" hidden>
+      <div class="sheet">
+        <h2>Next round</h2>
+        <p>Pick your guns, then spawn.</p>
+        <h3>Primary</h3>
+        <div id="round-primary" class="choices"></div>
+        <h3>Secondary</h3>
+        <div id="round-secondary" class="choices"></div>
+        <h3>Melee</h3>
+        <div id="round-melee" class="choices"></div>
+        <button id="spawn" type="button">Spawn</button>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js?v=23"></script>
   </body>
 </html>
