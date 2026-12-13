@@ -244,6 +244,7 @@ export class Game {
     this.keys = {};
     this.lmb = false;
     this.rmb = false;
+    this.aimToggle = false;
     this.held = false;
     this.scene = null;
     this.solids = [];
@@ -362,6 +363,7 @@ export class Game {
     this.keys = {};
     this.lmb = false;
     this.rmb = false;
+    this.aimToggle = false;
     this.held = false;
   }
 
@@ -590,6 +592,9 @@ export class Game {
     if (walking) speed = 2.45;
     if (wantsCrouch) speed *= 0.62;
     if (player.sinceShot < 0.16) speed *= weapon.moveMul;
+    const aiming = (this.aimToggle || this.rmb) && weapon.id !== "knife" && this.reloadTimer <= 0;
+    this.scoping = aiming;
+    if (aiming) speed *= weapon.scope ? 0.45 : 0.72;
     const fx = -Math.sin(player.yaw);
     const fz = -Math.cos(player.yaw);
     const rx = Math.cos(player.yaw);
@@ -646,18 +651,17 @@ export class Game {
 
     const moving = input > 0 && player.onGround;
     this.bob += dt * (moving ? 10 : 2);
+    const sniperScope = this.scoping && weapon.scope;
     this.viewRoot.position.set(
-      0.16 + Math.sin(this.bob) * (moving ? 0.008 : 0),
+      (sniperScope ? 0.16 : this.scoping ? 0.05 : 0.16) + Math.sin(this.bob) * (moving ? 0.008 : 0),
       -0.1 + (moving ? Math.abs(Math.cos(this.bob)) * 0.008 : 0) - player.kick * 0.02,
-      -0.48 - player.kick * 0.04
+      (this.scoping && !sniperScope ? -0.32 : -0.48) - player.kick * 0.04
     );
     this.viewRoot.scale.setScalar(1.2);
     this.viewRoot.rotation.x = -player.kick;
-    this.viewRoot.visible = !this.scoping && player.alive;
+    this.viewRoot.visible = !sniperScope && player.alive;
 
-    const scoped = this.rmb && weapon.scope && this.reloadTimer <= 0;
-    this.scoping = scoped;
-    const fov = scoped ? 28 : 72;
+    const fov = sniperScope ? 28 : this.scoping ? 50 : 72;
     this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 14);
     this.camera.updateProjectionMatrix();
 
@@ -705,6 +709,7 @@ export class Game {
     if (!player.onGround) spread += 0.035;
     if (player.height < 1.4 && player.onGround) spread *= 0.62;
     if (this.scoping && weapon.scopeSpread != null) spread = weapon.scopeSpread;
+    else if (this.scoping) spread *= 0.35;
 
     const origin = this.camera.position.clone();
     const pellets = weapon.pellets || 1;
@@ -1244,8 +1249,9 @@ export class Game {
     this.bannerEl.textContent = this.bannerTime > 0 ? this.banner : "";
     const spread = weapon.baseSpread + this.player.bloom + (this.scoping ? 0 : 0.004);
     this.crosshair.style.setProperty("--gap", `${8 + spread * 1100}px`);
-    this.crosshair.style.display = this.scoping || !this.player.alive ? "none" : "block";
-    this.scopeEl.hidden = !this.scoping;
+    const sniperScope = this.scoping && weapons[this.weaponIndex].scope;
+    this.crosshair.style.display = sniperScope || !this.player.alive ? "none" : "block";
+    this.scopeEl.hidden = !sniperScope;
     const hurt = Math.max(this.player.hurt, this.player.health < 35 ? (35 - this.player.health) / 70 : 0);
     this.hurtEl.style.opacity = String(clamp(hurt, 0, 0.85));
     [...this.hotbarEl.children].forEach((slot, index) => {
@@ -1304,6 +1310,7 @@ export class Game {
       const index = Number(event.code.slice(5)) - 1;
       if (index >= 0 && index < weapons.length) this.switchTo(index);
     }
+    if (event.code === "KeyE") this.aimToggle = !this.aimToggle;
     if (event.code === "KeyR") this.startReload();
     if (event.code === "Space") event.preventDefault();
   }
