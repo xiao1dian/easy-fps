@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js";
 import { skins, skinById } from "./skins.js";
-import { weapons } from "./weapons.js?v=33";
+import { weapons } from "./weapons.js?v=34";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -437,46 +437,65 @@ function createViewModel(weaponId, skin) {
     ice.emissive.set("#b7e6ff");
     const matter = darkMatterMaterial();
     const knife = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 8, 20), crystal);
+    const edgeSteel = makeMaterial("#f3f7fb", 0.95, 0.08);
+    edgeSteel.emissive = new THREE.Color("#d7f4ff");
+    edgeSteel.emissiveIntensity = 0.45;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0075, 12, 28), ice);
     knife.add(ring);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.08, 6), matter);
-    handle.position.set(0, 0.055, 0);
+    const ringCore = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0035, 8, 24), matter);
+    knife.add(ringCore);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.108, 0.016), matter);
+    handle.position.set(0, 0.062, 0);
     knife.add(handle);
-    const clawRadius = 0.092;
-    const clawArc = Math.PI * 0.9;
-    const clawCenter = new THREE.Vector3(0, 0.018, 0);
-    const claw = new THREE.Mesh(new THREE.TorusGeometry(clawRadius, 0.011, 6, 28, clawArc), crystal);
-    claw.position.copy(clawCenter);
-    claw.rotation.z = Math.PI / 2;
-    knife.add(claw);
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(clawRadius + 0.004, 0.0035, 4, 28, clawArc), ice);
-    edge.position.copy(clawCenter);
-    edge.rotation.z = Math.PI / 2;
-    knife.add(edge);
+    const liner = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.098, 0.02), crystal);
+    liner.position.set(0, 0.062, 0);
+    knife.add(liner);
+    [0.028, 0.062, 0.096].forEach((y) => {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.028, 8), ice);
+      pin.rotation.x = Math.PI / 2;
+      pin.position.set(0, y, 0);
+      knife.add(pin);
+    });
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.012, 0.022), ice);
+    guard.position.set(0.01, 0.118, 0);
+    knife.add(guard);
+    const clawRadius = 0.128;
+    const clawArc = Math.PI * 0.92;
+    const clawCenter = new THREE.Vector3(0, 0.11 - clawRadius, 0);
+    const placeClaw = (mesh, spin = 0) => {
+      mesh.position.copy(clawCenter);
+      mesh.rotation.z = Math.PI / 2 + spin;
+      mesh.scale.z = 0.28;
+      knife.add(mesh);
+    };
+    const claw = new THREE.Mesh(new THREE.TorusGeometry(clawRadius, 0.0075, 5, 48, clawArc), crystal);
+    placeClaw(claw);
+    const spine = new THREE.Mesh(new THREE.TorusGeometry(clawRadius + 0.006, 0.0028, 4, 40, clawArc * 0.9), matter);
+    placeClaw(spine, clawArc * 0.04);
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(clawRadius - 0.0055, 0.0018, 4, 44, clawArc * 0.78), edgeSteel);
+    placeClaw(edge, clawArc * 0.12);
     const pointOnClaw = (t) => {
       const ang = t * clawArc;
       const lx = Math.cos(ang) * clawRadius;
       const ly = Math.sin(ang) * clawRadius;
       return new THREE.Vector3(clawCenter.x - ly, clawCenter.y + lx, 0);
     };
-    [0.28, 0.55, 0.78].forEach((t, index) => {
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.012 - index * 0.002, 0), index === 1 ? ice : crystal);
-      gem.position.copy(pointOnClaw(t));
-      gem.scale.set(0.7, 1.3, 0.45);
-      knife.add(gem);
-    });
-    const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), ice);
-    tip.position.copy(pointOnClaw(1));
-    tip.scale.set(0.55, 1.6, 0.4);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.042, 5), edgeSteel);
+    const tipPos = pointOnClaw(1);
+    const tipAng = clawArc;
+    const tipX = -Math.cos(tipAng);
+    const tipY = -Math.sin(tipAng);
+    tip.position.set(tipPos.x + tipX * 0.016, tipPos.y + tipY * 0.016, 0);
+    tip.rotation.z = tipAng + Math.PI / 2;
     knife.add(tip);
-    knife.position.set(0.1, -0.05, -0.04);
-    knife.rotation.z = 1.15;
-    knife.scale.setScalar(1.45);
+    knife.position.set(0.02, 0.0, -0.22);
+    knife.rotation.z = 2.35;
+    knife.scale.setScalar(1.75);
     knife.userData.rest = knife.position.clone();
-    knife.userData.restRot = 1.15;
+    knife.userData.restRot = 2.35;
     group.add(knife);
     group.userData.blade = knife;
-    addCrystalAura(knife, { length: 0.12, centerZ: 0.04, rings: 2, count: 5, scale: 0.32 });
+    addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
   } else if (weaponId === "pistol") {
     addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
@@ -555,16 +574,31 @@ function createViewModel(weaponId, skin) {
     const lens = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), ice);
     lens.position.set(0.02, 0.1, -0.15);
     sniper.add(lens);
-    [-0.78, -0.58, -0.28].forEach((z, index) => {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.003, 6, 12), ice);
+    const sheath = ice.clone();
+    sheath.opacity = 0.55;
+    sheath.transmission = 0.9;
+    sheath.emissiveIntensity = 1.2;
+    sheath.userData.crystal = true;
+    const barrelStart = -0.92;
+    const barrelEnd = 0.04;
+    const ringCount = 26;
+    for (let i = 0; i < ringCount; i += 1) {
+      const t = i / (ringCount - 1);
+      const z = barrelStart + (barrelEnd - barrelStart) * t;
+      const barrelRadius = 0.02 + t * 0.022;
+      const tube = 0.016 + t * 0.008;
+      const band = new THREE.Mesh(new THREE.TorusGeometry(barrelRadius + tube * 0.45, tube, 8, 22), sheath);
       band.position.set(0.02, 0.02, z);
       sniper.add(band);
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), index % 2 ? ice : crystal);
-      gem.scale.set(0.55, 0.7, 1.15);
-      gem.position.set(0.02, 0.044, z + 0.08);
-      gem.rotation.set(0.4, index * 0.4, 0);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const t = 0.12 + i * 0.18;
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.014, 0), i % 2 ? ice : crystal);
+      gem.scale.set(0.55, 0.85, 1.2);
+      gem.position.set(0.02, 0.058 + t * 0.01, barrelStart + (barrelEnd - barrelStart) * t);
+      gem.rotation.set(0.4, i * 0.5, 0);
       sniper.add(gem);
-    });
+    }
     const starMat = new THREE.MeshBasicMaterial({
       color: "#ffffff",
       blending: THREE.AdditiveBlending,
@@ -589,7 +623,7 @@ function createViewModel(weaponId, skin) {
       star.add(armA, armB);
       star.userData.orbit = {
         angle: (i / 8) * Math.PI * 2,
-        radius: 0.058 + (i % 3) * 0.012,
+        radius: 0.1 + (i % 3) * 0.016,
         z: starZ[i % starZ.length],
         spin: i % 2 ? 1.05 : -1.25,
         phase: i * 0.65,
@@ -1115,7 +1149,7 @@ export class Game {
     const walking = Boolean(this.keys.ShiftLeft || this.keys.ShiftRight);
     let speed = RUN;
     if (walking) speed = 2.45;
-    if (weapon.id === "knife") speed *= 1.3;
+    if (weapon.id === "knife") speed *= 1.7;
     if (wantsCrouch && !sliding) speed *= 0.62;
     if (player.sinceShot < 0.16) speed *= weapon.moveMul;
     if (this.scopeBreak && !this.rmb) this.scopeBreak = false;
@@ -1144,7 +1178,7 @@ export class Game {
       player.vx += wishX * dt * 2.2;
       player.vz += wishZ * dt * 2.2;
       const horiz = Math.hypot(player.vx, player.vz);
-      const cap = RUN * 1.05;
+      const cap = Math.max(RUN, speed) * 1.05;
       if (horiz > cap) {
         player.vx = (player.vx / horiz) * cap;
         player.vz = (player.vz / horiz) * cap;
@@ -1344,7 +1378,7 @@ export class Game {
       const dist = Math.hypot(dx, dz);
       if (dist > bestDist || dist < 0.15) continue;
       const facing = (fx * dx + fz * dz) / dist;
-      if (facing < 0.05) continue;
+      if (facing < -0.2) continue;
       best = bot;
       bestDist = dist;
     }
@@ -1370,7 +1404,7 @@ export class Game {
     if (fromPlayer) {
       for (const bot of this.bots) {
         if (!bot.alive) continue;
-        const actorHit = this.rayActor(origin, dir, bot, weapon.id === "knife" ? 0.55 : 0);
+        const actorHit = this.rayActor(origin, dir, bot, weapon.id === "knife" ? 1.05 : 0);
         if (actorHit && actorHit.dist < limit) {
           limit = actorHit.dist;
           hit = { kind: "bot", bot, head: actorHit.head, dist: actorHit.dist };
@@ -1411,7 +1445,7 @@ export class Game {
     this.slash = 0.34;
     this.shotCooldown = 0.55;
     let best = null;
-    let bestDist = 4.2;
+    let bestDist = 6.4;
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       const dist = Math.hypot(player.x - bot.x, player.z - bot.z);
