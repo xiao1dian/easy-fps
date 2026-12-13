@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js";
 import { skins, skinById } from "./skins.js";
-import { weapons } from "./weapons.js?v=32";
+import { weapons } from "./weapons.js?v=33";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -512,20 +512,24 @@ function createViewModel(weaponId, skin) {
     ice.emissive.set("#b7e6ff");
     const trail = trailMaterial();
     const sniper = new THREE.Group();
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.9, 6), matter);
-    core.rotation.x = -Math.PI / 2;
-    core.position.set(0.02, 0.02, -0.34);
-    sniper.add(core);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.032, 1.05, 6), crystal);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.78, 6), crystal);
     barrel.rotation.x = -Math.PI / 2;
-    barrel.position.set(0.02, 0.02, -0.36);
+    barrel.position.set(0.02, 0.02, -0.46);
     sniper.add(barrel);
-    const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.7, 5), ice);
+    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.04, 0.2, 6), crystal);
+    shoulder.rotation.x = -Math.PI / 2;
+    shoulder.position.set(0.02, 0.015, -0.04);
+    sniper.add(shoulder);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.016, 0.08, 6), ice);
+    crown.rotation.x = -Math.PI / 2;
+    crown.position.set(0.02, 0.02, -0.86);
+    sniper.add(crown);
+    const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.01, 0.62, 5), ice);
     ridge.rotation.x = -Math.PI / 2;
-    ridge.position.set(0.02, 0.05, -0.26);
+    ridge.position.set(0.02, 0.046, -0.42);
     sniper.add(ridge);
-    const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), ice);
-    tip.scale.set(0.65, 0.65, 1.9);
+    const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), ice);
+    tip.scale.set(0.7, 0.7, 1.7);
     tip.position.set(0.02, 0.02, -0.94);
     sniper.add(tip);
     const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), crystal);
@@ -551,23 +555,15 @@ function createViewModel(weaponId, skin) {
     const lens = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), ice);
     lens.position.set(0.02, 0.1, -0.15);
     sniper.add(lens);
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.78, 5), ice);
-    rail.rotation.x = -Math.PI / 2;
-    rail.position.set(0.02, 0.05, -0.42);
-    sniper.add(rail);
-    [-0.78, -0.6, -0.42, -0.24, -0.08].forEach((z, index) => {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.0035, 6, 16), ice);
+    [-0.78, -0.58, -0.28].forEach((z, index) => {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.003, 6, 12), ice);
       band.position.set(0.02, 0.02, z);
       sniper.add(band);
-      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), index % 2 ? ice : crystal);
-      gem.scale.set(0.5, 0.85, 1.25);
-      gem.position.set(0.02, 0.058, z + 0.06);
-      gem.rotation.set(0.5, index * 0.4, 0.2);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), index % 2 ? ice : crystal);
+      gem.scale.set(0.55, 0.7, 1.15);
+      gem.position.set(0.02, 0.044, z + 0.08);
+      gem.rotation.set(0.4, index * 0.4, 0);
       sniper.add(gem);
-      const side = new THREE.Mesh(new THREE.OctahedronGeometry(0.011, 0), ice);
-      side.position.set(index % 2 ? 0.055 : -0.015, 0.02, z);
-      side.rotation.set(0.2, 0.6, index);
-      sniper.add(side);
     });
     const starMat = new THREE.MeshBasicMaterial({
       color: "#ffffff",
@@ -603,27 +599,23 @@ function createViewModel(weaponId, skin) {
       stars.add(star);
     }
     sniper.add(stars);
-    const magCrystal = new THREE.MeshPhysicalMaterial({
-      color: "#e9fdff",
-      emissive: "#7ef4ff",
-      emissiveIntensity: 1.8,
-      metalness: 0.12,
-      roughness: 0.2,
-    });
-    magCrystal.userData.mag = true;
+    const magCrystal = crystal.clone();
+    magCrystal.color.set("#dff8ff");
+    magCrystal.emissive.set("#8fdfff");
+    magCrystal.emissiveIntensity = 1.15;
+    magCrystal.userData = { crystal: true, mag: true };
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.07, 6), crystal);
+    well.position.set(0.02, -0.012, -0.36);
+    sniper.add(well);
     const mag = new THREE.Group();
-    mag.position.set(-0.02, -0.07, -0.42);
-    mag.rotation.z = -0.08;
-    const magBody = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.14, 6), magCrystal);
-    magBody.scale.set(1.05, 1, 0.72);
+    mag.position.set(0.02, -0.05, -0.36);
+    mag.rotation.x = 0.22;
+    const magBody = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.1, 6), magCrystal);
     mag.add(magBody);
-    const magCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), magCrystal);
-    magCap.scale.set(1.15, 0.42, 0.8);
-    magCap.position.set(0, -0.06, 0);
+    const magCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.018, 0), ice);
+    magCap.scale.set(1.05, 0.4, 0.75);
+    magCap.position.set(0, -0.052, 0);
     mag.add(magCap);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.09, 0.022), ice);
-    stripe.position.set(0.012, 0, 0);
-    mag.add(stripe);
     const fx = new THREE.Group();
     const sparkMat = new THREE.MeshBasicMaterial({ color: "#f4fdff" });
     const sparks = [];
