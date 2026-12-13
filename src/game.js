@@ -1,0 +1,1382 @@
+import * as THREE from "./vendor/three.module.js";
+import { mapById } from "./maps.js";
+import { skins, skinById } from "./skins.js";
+import { weapons } from "./weapons.js";
+import { createTextures } from "./textures.js";
+
+const RADIUS = 0.34;
+const STAND_H = 1.72;
+const CROUCH_H = 1.15;
+const EYE_DROP = 0.14;
+const GRAVITY = 16.5;
+const JUMP = 6.9;
+const RUN = 5.7;
+const WIN_SCORE = 12;
+
+const LOADOUTS = [
+  { name: "Viper", style: "rifle", weapon: "rifle" },
+  { name: "Nova", style: "rush", weapon: "smg" },
+  { name: "Brick", style: "close", weapon: "shotgun" },
+  { name: "Echo", style: "hold", weapon: "sniper" },
+  { name: "Shade", style: "rifle", weapon: "rifle" },
+  { name: "Rook", style: "pistol", weapon: "pistol" },
+  { name: "Jinx", style: "rush", weapon: "smg" },
+  { name: "Bolt", style: "hold", weapon: "sniper" },
+];
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function angleDiff(from, to) {
+  let diff = to - from;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+function lookDir(yaw, pitch) {
+  const cp = Math.cos(pitch);
+  return new THREE.Vector3(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+}
+
+function aabbOf(wall) {
+  const [x, y, z] = wall.p;
+  const [w, h, d] = wall.s;
+  return {
+    minx: x - w / 2,
+    maxx: x + w / 2,
+    miny: y - h / 2,
+    maxy: y + h / 2,
+    minz: z - d / 2,
+    maxz: z + d / 2,
+  };
+}
+
+function overlapXZ(x, z, radius, box) {
+  const cx = clamp(x, box.minx, box.maxx);
+  const cz = clamp(z, box.minz, box.maxz);
+  const dx = x - cx;
+  const dz = z - cz;
+  return dx * dx + dz * dz < radius * radius;
+}
+
+function rayBox(ox, oy, oz, dx, dy, dz, box, maxT) {
+  let tmin = 0;
+  let tmax = maxT;
+  const mins = [box.minx, box.miny, box.minz];
+  const maxs = [box.maxx, box.maxy, box.maxz];
+  const origin = [ox, oy, oz];
+  const dir = [dx, dy, dz];
+  for (let i = 0; i < 3; i += 1) {
+    if (Math.abs(dir[i]) < 1e-8) {
+      if (origin[i] < mins[i] || origin[i] > maxs[i]) return null;
+    } else {
+      let t1 = (mins[i] - origin[i]) / dir[i];
+      let t2 = (maxs[i] - origin[i]) / dir[i];
+      if (t1 > t2) {
+        const swap = t1;
+        t1 = t2;
+        t2 = swap;
+      }
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return null;
+    }
+  }
+  if (tmax < 0) return null;
+  const dist = tmin >= 0 ? tmin : tmax;
+  if (dist < 0.04 || dist > maxT) return null;
+  return dist;
+}
+
+function raySphere(ox, oy, oz, dx, dy, dz, cx, cy, cz, radius) {
+  const lx = ox - cx;
+  const ly = oy - cy;
+  const lz = oz - cz;
+  const b = lx * dx + ly * dy + lz * dz;
+  const c = lx * lx + ly * ly + lz * lz - radius * radius;
+  const h = b * b - c;
+  if (h < 0) return null;
+  const s = Math.sqrt(h);
+  const near = -b - s;
+  if (near > 0.04) return near;
+  const far = -b + s;
+  return far > 0.04 ? far : null;
+}
+
+function rayCapsule(ox, oy, oz, dx, dy, dz, x, z, y0, y1, radius) {
+  let best = null;
+  const a = dx * dx + dz * dz;
+  const oxz = ox - x;
+  const ozz = oz - z;
+  const b = 2 * (oxz * dx + ozz * dz);
+  const c = oxz * oxz + ozz * ozz - radius * radius;
+  if (a > 1e-8) {
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const t = (-b - Math.sqrt(disc)) / (2 * a);
+      if (t > 0.04) {
+        const y = oy + dy * t;
+        if (y >= y0 && y <= y1) best = t;
+      }
+    }
+  }
+  const capA = raySphere(ox, oy, oz, dx, dy, dz, x, y0, z, radius);
+  const capB = raySphere(ox, oy, oz, dx, dy, dz, x, y1, z, radius);
+  if (capA != null && (best == null || capA < best)) best = capA;
+  if (capB != null && (best == null || capB < best)) best = capB;
+  return best;
+}
+
+function makeMaterial(color, metal, roughness) {
+  return new THREE.MeshStandardMaterial({ color, metalness: metal, roughness });
+}
+
+function addBox(group, w, h, d, material, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  group.add(mesh);
+  return mesh;
+}
+
+function addBarrel(group, radius, length, material, x, y, z) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 12), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  group.add(mesh);
+  return mesh;
+}
+
+function createViewModel(weaponId, skin) {
+  const group = new THREE.Group();
+  const primary = makeMaterial(skin.primary, skin.metal, 0.38);
+  const accent = makeMaterial(skin.accent, 0.45, 0.42);
+  const dark = makeMaterial("#1a1c20", 0.25, 0.62);
+  const sleeve = makeMaterial(skin.sleeve, 0.05, 0.86);
+  const steel = makeMaterial("#cfd6df", 0.8, 0.25);
+
+  addBox(group, 0.09, 0.09, 0.34, sleeve, -0.01, -0.1, 0.22);
+  if (weaponId !== "knife") addBox(group, 0.08, 0.08, 0.26, sleeve, 0.14, -0.11, 0.24);
+
+  if (weaponId === "knife") {
+    addBox(group, 0.025, 0.05, 0.34, steel, 0.04, -0.02, -0.08);
+    addBox(group, 0.04, 0.05, 0.12, accent, 0.04, -0.03, 0.14);
+  } else if (weaponId === "pistol") {
+    addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
+    addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
+    addBox(group, 0.03, 0.08, 0.05, accent, 0.04, -0.08, 0.02);
+  } else if (weaponId === "smg") {
+    addBarrel(group, 0.02, 0.28, dark, 0.03, 0.0, -0.12);
+    addBox(group, 0.07, 0.08, 0.22, primary, 0.03, -0.01, 0.06);
+    addBox(group, 0.04, 0.14, 0.05, accent, 0.03, -0.1, 0.04);
+    addBox(group, 0.05, 0.04, 0.1, accent, 0.03, 0.04, 0.02);
+  } else if (weaponId === "shotgun") {
+    addBarrel(group, 0.028, 0.46, dark, 0.01, 0.02, -0.16);
+    addBarrel(group, 0.028, 0.46, dark, 0.055, 0.02, -0.16);
+    addBox(group, 0.09, 0.08, 0.22, primary, 0.03, -0.01, 0.1);
+    addBox(group, 0.07, 0.06, 0.1, accent, 0.03, -0.01, -0.02);
+    addBox(group, 0.04, 0.1, 0.05, dark, 0.03, -0.08, 0.08);
+  } else if (weaponId === "sniper") {
+    addBarrel(group, 0.016, 0.78, dark, 0.02, 0.02, -0.28);
+    addBox(group, 0.06, 0.07, 0.32, primary, 0.02, 0.0, 0.08);
+    addBarrel(group, 0.028, 0.16, accent, 0.02, 0.07, -0.02);
+    addBox(group, 0.045, 0.08, 0.16, accent, 0.02, -0.01, 0.22);
+  } else {
+    addBarrel(group, 0.02, 0.58, dark, 0.02, 0.025, -0.22);
+    addBox(group, 0.065, 0.08, 0.3, primary, 0.02, 0.0, 0.06);
+    addBox(group, 0.045, 0.14, 0.07, accent, 0.02, -0.09, 0.04);
+    addBox(group, 0.05, 0.045, 0.16, accent, 0.02, 0.045, 0.12);
+    addBox(group, 0.012, 0.045, 0.012, steel, 0.02, 0.07, -0.46);
+  }
+
+  return group;
+}
+
+function createBotMesh() {
+  const group = new THREE.Group();
+  const vest = makeMaterial("#d2652e", 0.08, 0.78);
+  const cloth = makeMaterial("#2c3138", 0.02, 0.9);
+  const skinMat = makeMaterial("#e2b89a", 0.02, 0.82);
+  const band = makeMaterial("#c62828", 0.1, 0.6);
+  const gunMat = makeMaterial("#1c1e22", 0.4, 0.48);
+  const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.18);
+  legGeo.translate(0, -0.36, 0);
+  const legL = new THREE.Mesh(legGeo, cloth);
+  const legR = new THREE.Mesh(legGeo, cloth);
+  legL.position.set(-0.12, 0.72, 0);
+  legR.position.set(0.12, 0.72, 0);
+  group.add(legL, legR);
+  addBox(group, 0.48, 0.62, 0.28, vest, 0, 1.05, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 14), skinMat);
+  head.position.set(0, 1.55, 0);
+  group.add(head);
+  addBox(group, 0.2, 0.07, 0.2, band, 0, 1.66, 0);
+  addBox(group, 0.08, 0.08, 0.42, gunMat, 0.22, 0.98, -0.22);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 8;
+  const hpTex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, transparent: true }));
+  sprite.position.set(0, 1.98, 0);
+  sprite.scale.set(0.72, 0.09, 1);
+  group.add(sprite);
+  group.userData = { legL, legR, hpCanvas: canvas, hpTex, sprite };
+  return group;
+}
+
+function paintHealth(bot) {
+  const ctx = bot.mesh.userData.hpCanvas.getContext("2d");
+  ctx.clearRect(0, 0, 64, 8);
+  ctx.fillStyle = "#1b1e24";
+  ctx.fillRect(0, 0, 64, 8);
+  ctx.fillStyle = bot.health > 45 ? "#73e08a" : "#e24b4b";
+  ctx.fillRect(0, 0, 64 * clamp(bot.health, 0, 100) / 100, 8);
+  bot.mesh.userData.hpTex.needsUpdate = true;
+}
+
+export class Game {
+  constructor(canvas, audio) {
+    this.canvas = canvas;
+    this.audio = audio;
+    this.mode = "menu";
+    this.keys = {};
+    this.lmb = false;
+    this.rmb = false;
+    this.held = false;
+    this.armedLock = false;
+    this.scene = null;
+    this.solids = [];
+    this.bots = [];
+    this.effects = [];
+    this.feed = [];
+    this.baseTextures = new Set();
+    this.onQuit = null;
+
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.02, 220);
+    this.camera.rotation.order = "YXZ";
+    this.resize();
+
+    this.hud = document.getElementById("hud");
+    this.overlay = document.getElementById("overlay");
+    this.overlayTitle = document.getElementById("overlay-title");
+    this.overlayText = document.getElementById("overlay-text");
+    this.overlayPrimary = document.getElementById("overlay-primary");
+    this.overlaySecondary = document.getElementById("overlay-secondary");
+    this.killfeedEl = document.getElementById("killfeed");
+    this.crosshair = document.getElementById("crosshair");
+    this.hitmarker = document.getElementById("hitmarker");
+    this.hurtEl = document.getElementById("hurt");
+    this.scopeEl = document.getElementById("scope");
+    this.bannerEl = document.getElementById("banner");
+    this.hotbarEl = document.getElementById("hotbar");
+    this.radar = document.getElementById("radar");
+    this.radarCtx = this.radar.getContext("2d");
+
+    this.loop = (now) => this.frame(now);
+    window.addEventListener("keydown", (event) => this.onKeyDown(event));
+    window.addEventListener("keyup", (event) => {
+      this.keys[event.code] = false;
+    });
+    window.addEventListener("mousedown", (event) => this.onMouseDown(event));
+    window.addEventListener("mouseup", (event) => this.onMouseUp(event));
+    window.addEventListener("mousemove", (event) => this.onMouseMove(event));
+    window.addEventListener("wheel", (event) => this.onWheel(event), { passive: true });
+    window.addEventListener("contextmenu", (event) => event.preventDefault());
+    window.addEventListener("resize", () => this.resize());
+    window.addEventListener("blur", () => this.releaseInput());
+    document.addEventListener("pointerlockchange", () => this.onPointerLock());
+    canvas.addEventListener("click", () => {
+      if (this.mode === "playing" && document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock();
+      }
+    });
+    this.overlayPrimary.addEventListener("click", () => this.onPrimary());
+    this.overlaySecondary.addEventListener("click", () => this.quit());
+  }
+
+  resize() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+  }
+
+  start(options) {
+    cancelAnimationFrame(this.raf);
+    this.clearScene();
+    this.options = options;
+    this.mode = "playing";
+    this.build(options);
+    this.hud.hidden = false;
+    this.overlay.hidden = true;
+    this.armedLock = false;
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  stop() {
+    this.mode = "menu";
+    this.releaseInput();
+    cancelAnimationFrame(this.raf);
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.hud.hidden = true;
+    this.overlay.hidden = true;
+    this.clearScene();
+  }
+
+  quit() {
+    this.stop();
+    if (this.onQuit) this.onQuit();
+  }
+
+  onPrimary() {
+    if (this.mode === "paused") this.canvas.requestPointerLock();
+    if (this.mode === "ended") {
+      const options = this.options;
+      this.canvas.requestPointerLock();
+      this.start(options);
+    }
+  }
+
+  onPointerLock() {
+    const locked = document.pointerLockElement === this.canvas;
+    if (locked) this.armedLock = true;
+    if (!locked && this.mode === "playing" && this.armedLock) this.pause();
+    if (locked && this.mode === "paused") {
+      this.mode = "playing";
+      this.overlay.hidden = true;
+      this.last = performance.now();
+    }
+  }
+
+  pause() {
+    if (this.mode !== "playing") return;
+    this.mode = "paused";
+    this.releaseInput();
+    this.overlayTitle.textContent = "Paused";
+    this.overlayText.textContent = "Click Resume to jump back in.";
+    this.overlayPrimary.textContent = "Resume";
+    this.overlay.hidden = false;
+  }
+
+  finish(win) {
+    if (this.mode === "ended") return;
+    this.mode = "ended";
+    this.releaseInput();
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.overlayTitle.textContent = win ? "You win" : "Bots win";
+    this.overlayText.textContent = `You got ${this.youScore} eliminations. The bots got ${this.botScore}.`;
+    this.overlayPrimary.textContent = "Play again";
+    this.overlay.hidden = false;
+  }
+
+  releaseInput() {
+    this.keys = {};
+    this.lmb = false;
+    this.rmb = false;
+    this.held = false;
+  }
+
+  build(options) {
+    const map = mapById(options.mapId);
+    const skin = skinById(options.skinId);
+    this.map = map;
+    this.skin = skin;
+    this.youScore = 0;
+    this.botScore = 0;
+    this.feed = [];
+    this.effects = [];
+    this.weaponIndex = 3;
+    this.shotCooldown = 0;
+    this.reloadTimer = 0;
+    this.banner = map.name;
+    this.bannerTime = 2.2;
+    this.bob = 0;
+    this.stepTime = 0;
+    this.hitTime = 0;
+    this.ammo = {};
+    for (const weapon of weapons) {
+      this.ammo[weapon.id] = { mag: weapon.magSize, reserve: weapon.reserve };
+    }
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(map.sky);
+    this.scene.fog = new THREE.Fog(map.fog, map.fogNear, map.fogFar);
+    this.textures = createTextures(THREE);
+    this.baseTextures = new Set(Object.values(this.textures));
+
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a2e24, map.ambient));
+    const sun = new THREE.DirectionalLight(map.sunColor, map.sun);
+    sun.position.set(14, 26, 8);
+    this.scene.add(sun);
+
+    const floorTex = this.textures[map.floor].clone();
+    floorTex.repeat.set(map.width / 4, map.depth / 4);
+    floorTex.needsUpdate = true;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(map.width, map.depth),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, metalness: 0 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    this.scene.add(floor);
+
+    this.solids = [];
+    for (const wall of map.walls) {
+      const tex = this.textures[wall.t].clone();
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(Math.max(1, wall.s[0] / 2.4), Math.max(1, wall.s[1] / 2.4));
+      tex.needsUpdate = true;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(wall.s[0], wall.s[1], wall.s[2]),
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: wall.t === "metal" ? 0.55 : 0.92,
+          metalness: wall.t === "metal" ? 0.28 : 0.04,
+        })
+      );
+      mesh.position.set(wall.p[0], wall.p[1], wall.p[2]);
+      this.scene.add(mesh);
+      this.solids.push(aabbOf(wall));
+    }
+
+    for (const lamp of map.lamps) {
+      const light = new THREE.PointLight(lamp[3], 1.6, 11, 2);
+      light.position.set(lamp[0], lamp[1], lamp[2]);
+      this.scene.add(light);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.1, 10, 10),
+        new THREE.MeshBasicMaterial({ color: lamp[3] })
+      );
+      bulb.position.copy(light.position);
+      this.scene.add(bulb);
+    }
+
+    const spawn = map.playerSpawns[0];
+    this.player = {
+      x: spawn[0],
+      y: 0,
+      z: spawn[1],
+      yaw: 0,
+      pitch: 0,
+      vx: 0,
+      vz: 0,
+      vy: 0,
+      height: STAND_H,
+      onGround: true,
+      alive: true,
+      health: 100,
+      armor: 60,
+      grace: 1.8,
+      recoil: 0,
+      bloom: 0,
+      kick: 0,
+      hurt: 0,
+      deathTimer: 0,
+      sinceShot: 1,
+    };
+
+    this.camera.fov = 72;
+    this.camera.clear();
+    this.viewRoot = new THREE.Group();
+    this.viewModels = weapons.map((weapon) => {
+      const model = createViewModel(weapon.id, skin);
+      model.visible = weapon.id === "rifle";
+      this.viewRoot.add(model);
+      return model;
+    });
+    this.camera.add(this.viewRoot);
+    this.flash = new THREE.PointLight("#ffd2a2", 0, 5, 2);
+    this.flash.position.set(0.12, -0.08, -0.55);
+    this.camera.add(this.flash);
+    this.scene.add(this.camera);
+
+    const count = clamp(options.botCount || 6, 1, LOADOUTS.length);
+    this.bots = [];
+    for (let i = 0; i < count; i += 1) {
+      const spot = map.botSpawns[i % map.botSpawns.length];
+      const jitter = i >= map.botSpawns.length ? 1.4 : 0;
+      this.bots.push(this.makeBot(LOADOUTS[i], spot[0] + jitter, spot[1], i));
+    }
+
+    this.hotbarEl.innerHTML = weapons
+      .map((weapon, index) => `<span data-slot="${index}"><b>${index + 1}</b>${weapon.name}</span>`)
+      .join("");
+    this.syncHud();
+  }
+
+  makeBot(loadout, x, z, index) {
+    const mesh = createBotMesh();
+    mesh.position.set(x, 0, z);
+    this.scene.add(mesh);
+    const bot = {
+      ...loadout,
+      x,
+      y: 0,
+      z,
+      yaw: 0,
+      health: 100,
+      alive: true,
+      cooldown: 0.4 + index * 0.15,
+      reaction: 0,
+      seeing: false,
+      waypoint: index % this.map.waypoints.length,
+      strafe: index % 2 === 0 ? 1 : -1,
+      strafeTimer: 1,
+      investigate: null,
+      investigateTime: 0,
+      respawn: 0,
+      stuck: 0,
+      phase: Math.random() * 6,
+      moving: false,
+      burst: 0,
+      mesh,
+    };
+    paintHealth(bot);
+    return bot;
+  }
+
+  frame(now) {
+    const dt = Math.min(0.05, (now - this.last) / 1000 || 0);
+    this.last = now;
+    if (this.mode === "playing" && this.scene) this.update(dt);
+    if (this.scene) this.renderer.render(this.scene, this.camera);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  update(dt) {
+    const player = this.player;
+    player.grace = Math.max(0, player.grace - dt);
+    player.sinceShot += dt;
+    player.hurt = Math.max(0, player.hurt - dt);
+    player.recoil = Math.max(0, player.recoil - dt * (this.lmb ? 0.16 : 0.9));
+    player.kick = Math.max(0, player.kick - dt * 4.8);
+    player.bloom = Math.max(0, player.bloom - dt * (this.lmb ? 0.03 : 0.14));
+    this.shotCooldown = Math.max(0, this.shotCooldown - dt);
+    if (this.reloadTimer > 0) {
+      this.reloadTimer -= dt;
+      if (this.reloadTimer <= 0) this.finishReload();
+    }
+
+    if (!player.alive) {
+      this.viewRoot.visible = false;
+      this.scoping = false;
+      player.deathTimer -= dt;
+      if (player.deathTimer <= 0) this.respawnPlayer();
+    } else {
+      this.updatePlayer(dt);
+      this.updateTrigger(dt);
+    }
+
+    for (const bot of this.bots) this.updateBot(bot, dt);
+    this.updateEffects(dt);
+    this.updateBanner(dt);
+    this.syncHud();
+    this.drawRadar();
+  }
+
+  updatePlayer(dt) {
+    const player = this.player;
+    const weapon = weapons[this.weaponIndex];
+    const crouchHeld = Boolean(this.keys.ControlLeft || this.keys.ControlRight || this.keys.KeyC);
+    const wantsCrouch = crouchHeld || (player.height < STAND_H - 0.08 && !this.canStand(player.x, player.y, player.z));
+    const targetH = wantsCrouch ? CROUCH_H : STAND_H;
+    player.height += (targetH - player.height) * Math.min(1, dt * 12);
+
+    let ix = 0;
+    let iz = 0;
+    if (this.keys.KeyW) iz -= 1;
+    if (this.keys.KeyS) iz += 1;
+    if (this.keys.KeyA) ix -= 1;
+    if (this.keys.KeyD) ix += 1;
+    const input = Math.hypot(ix, iz);
+    if (input > 0) {
+      ix /= input;
+      iz /= input;
+    }
+
+    const walking = Boolean(this.keys.ShiftLeft || this.keys.ShiftRight);
+    let speed = RUN;
+    if (walking) speed = 2.45;
+    if (wantsCrouch) speed *= 0.62;
+    if (player.sinceShot < 0.16) speed *= weapon.moveMul;
+    const fx = -Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    const rx = Math.cos(player.yaw);
+    const rz = -Math.sin(player.yaw);
+    const wishX = (fx * -iz + rx * ix) * speed;
+    const wishZ = (fz * -iz + rz * ix) * speed;
+
+    if (player.onGround) {
+      player.vx = wishX;
+      player.vz = wishZ;
+      if (this.keys.Space && !wantsCrouch) {
+        player.vy = JUMP;
+        player.onGround = false;
+      }
+    } else {
+      player.vx += wishX * dt * 2.2;
+      player.vz += wishZ * dt * 2.2;
+      const horiz = Math.hypot(player.vx, player.vz);
+      const cap = RUN * 1.05;
+      if (horiz > cap) {
+        player.vx = (player.vx / horiz) * cap;
+        player.vz = (player.vz / horiz) * cap;
+      }
+    }
+
+    player.x += player.vx * dt;
+    player.z += player.vz * dt;
+    const pushed = this.pushCircle(player.x, player.z, player.y, player.height, RADIUS);
+    player.x = pushed.x;
+    player.z = pushed.z;
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const dx = player.x - bot.x;
+      const dz = player.z - bot.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.001 && dist < 0.78) {
+        player.x += (dx / dist) * (0.78 - dist);
+        player.z += (dz / dist) * (0.78 - dist);
+      }
+    }
+
+    player.vy -= GRAVITY * dt;
+    const prevY = player.y;
+    player.y += player.vy * dt;
+    const vertical = this.resolveVertical(player.x, player.z, player.y, prevY, player.height, player.vy);
+    player.y = vertical.y;
+    player.vy = vertical.vy;
+    player.onGround = vertical.onGround;
+
+    const lookPitch = player.pitch + player.recoil;
+    this.camera.position.set(player.x, player.y + player.height - EYE_DROP, player.z);
+    this.camera.rotation.y = player.yaw;
+    this.camera.rotation.x = lookPitch;
+
+    const moving = input > 0 && player.onGround;
+    this.bob += dt * (moving ? 10 : 2);
+    this.viewRoot.position.set(
+      0.16 + Math.sin(this.bob) * (moving ? 0.008 : 0),
+      -0.1 + (moving ? Math.abs(Math.cos(this.bob)) * 0.008 : 0) - player.kick * 0.02,
+      -0.48 - player.kick * 0.04
+    );
+    this.viewRoot.scale.setScalar(1.2);
+    this.viewRoot.rotation.x = -player.kick;
+    this.viewRoot.visible = !this.scoping && player.alive;
+
+    const scoped = this.rmb && weapon.scope && this.reloadTimer <= 0;
+    this.scoping = scoped;
+    const fov = scoped ? 28 : 72;
+    this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 14);
+    this.camera.updateProjectionMatrix();
+
+    if (moving) {
+      this.stepTime -= dt;
+      if (this.stepTime <= 0) {
+        this.audio.step();
+        this.stepTime = walking || wantsCrouch ? 0.62 : 0.42;
+      }
+    }
+  }
+
+  updateTrigger() {
+    const weapon = weapons[this.weaponIndex];
+    const triggered = weapon.auto ? this.lmb : this.lmb && !this.held;
+    if (!this.lmb) this.held = false;
+    if (!triggered || this.shotCooldown > 0 || this.reloadTimer > 0 || !this.player.alive) return;
+    const ammo = this.ammo[weapon.id];
+    if (weapon.magSize && ammo.mag <= 0) {
+      this.startReload();
+      return;
+    }
+    this.fire(weapon);
+    this.held = true;
+    this.shotCooldown = weapon.cooldown;
+  }
+
+  fire(weapon) {
+    const player = this.player;
+    const ammo = this.ammo[weapon.id];
+    if (weapon.magSize) ammo.mag -= 1;
+    player.sinceShot = 0;
+    player.kick = Math.min(0.28, player.kick + (weapon.id === "shotgun" || weapon.id === "sniper" ? 0.12 : 0.055));
+    const aimedRecoil = player.recoil;
+    const aimedBloom = player.bloom;
+    player.recoil = Math.min(0.28, player.recoil + weapon.recoil);
+    player.bloom = Math.min(0.08, player.bloom + weapon.bloom);
+    this.confirmedHit = false;
+    this.audio.shoot(weapon.id);
+    this.flash.intensity = weapon.id === "knife" ? 0 : 3.2;
+
+    let spread = weapon.baseSpread + aimedBloom;
+    const moving = Math.hypot(player.vx, player.vz) > 1.4;
+    if (moving) spread += weapon.moveSpread;
+    if (!player.onGround) spread += 0.035;
+    if (player.height < 1.4 && player.onGround) spread *= 0.62;
+    if (this.scoping && weapon.scopeSpread != null) spread = weapon.scopeSpread;
+
+    const origin = this.camera.position.clone();
+    const pellets = weapon.pellets || 1;
+    for (let i = 0; i < pellets; i += 1) {
+      const dir = this.spreadDir(player.yaw, player.pitch + aimedRecoil, spread);
+      this.shootRay(origin, dir, weapon, null, 1, true);
+    }
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const dist = Math.hypot(bot.x - player.x, bot.z - player.z);
+      if (dist < 36) {
+        bot.investigate = { x: player.x, z: player.z };
+        bot.investigateTime = 4.5;
+      }
+    }
+    if (weapon.magSize && ammo.mag <= 0) this.startReload();
+  }
+
+  spreadDir(yaw, pitch, spread) {
+    const dir = lookDir(yaw, pitch);
+    const up = new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3().crossVectors(dir, up);
+    if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+    right.normalize();
+    const camUp = new THREE.Vector3().crossVectors(right, dir).normalize();
+    dir.addScaledVector(right, (Math.random() - 0.5) * spread);
+    dir.addScaledVector(camUp, (Math.random() - 0.5) * spread);
+    return dir.normalize();
+  }
+
+  shootRay(origin, dir, weapon, ignore, damageScale, fromPlayer) {
+    const wall = this.closestBlock(origin, dir, weapon.range);
+    let limit = wall ?? weapon.range;
+    let hit = null;
+    if (fromPlayer) {
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        const actorHit = this.rayActor(origin, dir, bot);
+        if (actorHit && actorHit.dist < limit) {
+          limit = actorHit.dist;
+          hit = { kind: "bot", bot, head: actorHit.head, dist: actorHit.dist };
+        }
+      }
+    } else if (this.player.alive && this.player.grace <= 0) {
+      const actorHit = this.rayActor(origin, dir, this.player);
+      if (actorHit && actorHit.dist < limit) {
+        hit = { kind: "player", head: actorHit.head, dist: actorHit.dist };
+        limit = actorHit.dist;
+      }
+    }
+
+    const end = origin.clone().addScaledVector(dir, Math.max(0.2, limit));
+    this.addTracer(origin.clone().addScaledVector(dir, 0.35), end, fromPlayer ? this.skin.accent : "#ff8a3d");
+    this.addSpark(end, fromPlayer && hit ? "#ffd0d0" : "#ffd8a8");
+
+    if (!hit) return;
+    let damage = weapon.damage * this.falloff(hit.dist, weapon) * damageScale;
+    if (hit.head) damage *= weapon.headMul;
+    if (hit.kind === "bot") this.damageBot(hit.bot, damage, hit.head);
+    if (hit.kind === "player") this.damagePlayer(damage, ignore);
+  }
+
+  falloff(dist, weapon) {
+    if (dist <= weapon.falloffStart) return 1;
+    if (dist >= weapon.falloffEnd) return weapon.minMul;
+    const t = (dist - weapon.falloffStart) / (weapon.falloffEnd - weapon.falloffStart);
+    return 1 - t * (1 - weapon.minMul);
+  }
+
+  damageBot(bot, damage, head) {
+    bot.health -= damage;
+    paintHealth(bot);
+    if (!this.confirmedHit) {
+      this.confirmedHit = true;
+      this.audio.hit(head);
+      this.flashHitmarker(head);
+    }
+    bot.investigate = { x: this.player.x, z: this.player.z };
+    bot.investigateTime = 5;
+    if (bot.health <= 0) {
+      bot.alive = false;
+      bot.health = 0;
+      bot.respawn = 3;
+      bot.mesh.userData.sprite.visible = false;
+      this.youScore += 1;
+      this.audio.kill();
+      this.pushFeed(`You eliminated ${bot.name}${head ? " (headshot)" : ""}`);
+      if (this.youScore >= WIN_SCORE) this.finish(true);
+    } else if (head) {
+      this.banner = "Headshot";
+      this.bannerTime = 0.45;
+    }
+  }
+
+  damagePlayer(damage, bot) {
+    const player = this.player;
+    if (!player.alive) return;
+    if (player.armor > 0) {
+      const absorbed = Math.min(player.armor, damage * 0.5);
+      player.armor -= absorbed;
+      damage -= absorbed;
+    }
+    player.health -= damage;
+    player.hurt = 0.55;
+    this.audio.hurt();
+    if (player.health <= 0) {
+      player.health = 0;
+      player.alive = false;
+      player.deathTimer = 2.1;
+      player.vx = 0;
+      player.vz = 0;
+      this.botScore += 1;
+      this.banner = `${bot?.name ?? "A bot"} eliminated you`;
+      this.bannerTime = 2;
+      this.pushFeed(`${bot?.name ?? "Bot"} eliminated you`);
+      if (this.botScore >= WIN_SCORE) this.finish(false);
+    }
+  }
+
+  respawnPlayer() {
+    const spot = this.farthest(this.map.playerSpawns, this.averageBotPoint());
+    const player = this.player;
+    player.x = spot[0];
+    player.y = 0;
+    player.z = spot[1];
+    player.vy = 0;
+    player.health = 100;
+    player.armor = 60;
+    player.alive = true;
+    player.grace = 1.3;
+    player.recoil = 0;
+    player.bloom = 0;
+    for (const weapon of weapons) {
+      this.ammo[weapon.id] = { mag: weapon.magSize, reserve: weapon.reserve };
+    }
+    this.reloadTimer = 0;
+    this.banner = "Back in";
+    this.bannerTime = 0.8;
+  }
+
+  averageBotPoint() {
+    let x = 0;
+    let z = 0;
+    let n = 0;
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      x += bot.x;
+      z += bot.z;
+      n += 1;
+    }
+    if (!n) return { x: 0, z: 0 };
+    return { x: x / n, z: z / n };
+  }
+
+  farthest(spawns, point) {
+    let best = spawns[0];
+    let bestD = -1;
+    for (const spawn of spawns) {
+      const d = (spawn[0] - point.x) ** 2 + (spawn[1] - point.z) ** 2;
+      if (d > bestD) {
+        bestD = d;
+        best = spawn;
+      }
+    }
+    return best;
+  }
+
+  updateBot(bot, dt) {
+    bot.cooldown = Math.max(0, bot.cooldown - dt);
+    bot.strafeTimer -= dt;
+    if (bot.strafeTimer <= 0) {
+      bot.strafe *= -1;
+      bot.strafeTimer = 0.7 + Math.random() * 1.1;
+    }
+
+    if (!bot.alive) {
+      bot.mesh.rotation.x += (1.35 - bot.mesh.rotation.x) * Math.min(1, dt * 4);
+      bot.respawn -= dt;
+      if (bot.respawn <= 0) {
+        const spot = this.farthest(this.map.botSpawns, { x: this.player.x, z: this.player.z });
+        bot.x = spot[0];
+        bot.z = spot[1];
+        bot.health = 100;
+        bot.alive = true;
+        bot.mesh.rotation.x = 0;
+        bot.mesh.position.set(bot.x, 0, bot.z);
+        bot.mesh.userData.sprite.visible = true;
+        bot.reaction = 0.4;
+        paintHealth(bot);
+      }
+      return;
+    }
+
+    const player = this.player;
+    const dx = player.x - bot.x;
+    const dz = player.z - bot.z;
+    const dist = Math.hypot(dx, dz);
+    bot.seeing = player.alive && this.botCanSee(bot, dist);
+    if (bot.seeing) {
+      bot.investigate = { x: player.x, z: player.z };
+      bot.investigateTime = 3.5;
+      bot.reaction = Math.max(0, bot.reaction - dt);
+    } else {
+      bot.reaction = 0.28 + Math.random() * 0.2;
+      bot.investigateTime = Math.max(0, bot.investigateTime - dt);
+    }
+
+    let aimX = bot.x;
+    let aimZ = bot.z - 1;
+    let speed = 3.15;
+    let tx = bot.x;
+    let tz = bot.z;
+    const weapon = weapons.find((item) => item.id === bot.weapon);
+
+    if (bot.seeing) {
+      aimX = player.x;
+      aimZ = player.z;
+      if (bot.style === "hold" && dist > 9) {
+        speed = 1.5;
+        const rx = Math.cos(bot.yaw);
+        const rz = -Math.sin(bot.yaw);
+        tx = bot.x + rx * bot.strafe * 4;
+        tz = bot.z + rz * bot.strafe * 4;
+      } else if (dist > (bot.style === "close" ? 5 : 11)) {
+        speed = bot.style === "close" ? 4.3 : 3.5;
+        tx = player.x;
+        tz = player.z;
+      } else {
+        speed = 2.4;
+        const rx = Math.cos(bot.yaw);
+        const rz = -Math.sin(bot.yaw);
+        tx = bot.x + rx * bot.strafe * 3;
+        tz = bot.z + rz * bot.strafe * 3;
+      }
+    } else if (bot.investigateTime > 0 && bot.investigate) {
+      aimX = bot.investigate.x;
+      aimZ = bot.investigate.z;
+      tx = bot.investigate.x;
+      tz = bot.investigate.z;
+      speed = 3.4;
+      if (Math.hypot(bot.x - tx, bot.z - tz) < 1.2) bot.investigateTime = 0;
+    } else {
+      const point = this.map.waypoints[bot.waypoint];
+      aimX = point[0];
+      aimZ = point[1];
+      tx = point[0];
+      tz = point[1];
+      if (Math.hypot(bot.x - tx, bot.z - tz) < 0.9) {
+        bot.waypoint = (bot.waypoint + 1) % this.map.waypoints.length;
+      }
+    }
+
+    const wantYaw = Math.atan2(-(aimX - bot.x), -(aimZ - bot.z));
+    bot.yaw += clamp(angleDiff(bot.yaw, wantYaw), -dt * 4.5, dt * 4.5);
+
+    const mx = tx - bot.x;
+    const mz = tz - bot.z;
+    const md = Math.hypot(mx, mz);
+    bot.moving = md > 0.4;
+    if (bot.moving) {
+      const stepX = (mx / md) * speed * dt;
+      const stepZ = (mz / md) * speed * dt;
+      const nextX = bot.x + stepX;
+      const nextZ = bot.z + stepZ;
+      const blockedByPlayer = player.alive && Math.hypot(nextX - player.x, nextZ - player.z) < 0.85;
+      if (!blockedByPlayer) {
+        bot.x = nextX;
+        bot.z = nextZ;
+        const pushed = this.pushCircle(bot.x, bot.z, 0, STAND_H, RADIUS);
+        if (Math.hypot(pushed.x - bot.x, pushed.z - bot.z) > 0.02) bot.stuck += dt;
+        else bot.stuck = 0;
+        bot.x = pushed.x;
+        bot.z = pushed.z;
+      }
+    } else bot.stuck = 0;
+
+    if (bot.stuck > 1.1) {
+      bot.waypoint = (bot.waypoint + 1) % this.map.waypoints.length;
+      bot.stuck = 0;
+      bot.investigateTime = 0;
+    }
+
+    for (const other of this.bots) {
+      if (other === bot || !other.alive) continue;
+      const ox = bot.x - other.x;
+      const oz = bot.z - other.z;
+      const od = Math.hypot(ox, oz);
+      if (od > 0.01 && od < 0.8) {
+        bot.x += (ox / od) * (0.8 - od) * 0.5;
+        bot.z += (oz / od) * (0.8 - od) * 0.5;
+      }
+    }
+
+    if (bot.seeing && bot.reaction <= 0 && bot.cooldown <= 0 && player.alive && player.grace <= 0 && dist < weapon.range) {
+      const dy = player.y + player.height * 0.58 - 1.5;
+      const pitch = Math.atan2(dy, Math.max(0.2, dist));
+      const aimError = Math.abs(angleDiff(bot.yaw, wantYaw));
+      if (aimError < 0.22) {
+        let spread = (bot.style === "hold" ? 0.012 : 0.028) + dist * 0.0016;
+        if (Math.hypot(player.vx, player.vz) > 3) spread += 0.02;
+        const origin = new THREE.Vector3(bot.x, 1.5, bot.z);
+        const pellets = weapon.id === "shotgun" ? 6 : 1;
+        for (let p = 0; p < pellets; p += 1) {
+          const dir = this.spreadDir(bot.yaw, pitch, spread);
+          this.shootRay(origin, dir, weapon, bot, 0.4, false);
+        }
+        this.audio.shoot(weapon.id);
+        bot.cooldown = weapon.cooldown * (bot.style === "rifle" ? 1.15 : 1.45);
+        bot.burst += 1;
+        if (bot.style === "rifle" && bot.burst >= 4) {
+          bot.cooldown = 0.75;
+          bot.burst = 0;
+        }
+        if (weapon.id !== "rifle") bot.burst = 0;
+      }
+    }
+
+    bot.mesh.position.set(bot.x, 0, bot.z);
+    bot.mesh.rotation.y = bot.yaw;
+    bot.phase += dt * (bot.moving ? 9 : 2);
+    const swing = Math.sin(bot.phase) * (bot.moving ? 0.65 : 0.04);
+    bot.mesh.userData.legL.rotation.x = swing;
+    bot.mesh.userData.legR.rotation.x = -swing;
+  }
+
+  botCanSee(bot, dist) {
+    if (dist > 34) return false;
+    const eye = new THREE.Vector3(bot.x, 1.5, bot.z);
+    const target = new THREE.Vector3(this.player.x, this.player.y + this.player.height * 0.65, this.player.z);
+    const to = target.sub(eye);
+    const length = to.length();
+    if (length < 0.1) return true;
+    to.multiplyScalar(1 / length);
+    const facing = new THREE.Vector3(-Math.sin(bot.yaw), 0, -Math.cos(bot.yaw));
+    if (dist > 3.5 && facing.dot(to) < 0.2) return false;
+    const wall = this.closestBlock(eye, to, length);
+    return wall == null || wall > length - 0.25;
+  }
+
+  rayActor(origin, dir, actor) {
+    const x = actor.x;
+    const z = actor.z;
+    const feet = actor.y;
+    const height = actor.height || STAND_H;
+    const headY = feet + height - 0.16;
+    const head = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, x, headY, z, 0.18);
+    const body = rayCapsule(
+      origin.x, origin.y, origin.z, dir.x, dir.y, dir.z,
+      x, z, feet + 0.15, feet + height - 0.32, 0.3
+    );
+    if (head == null && body == null) return null;
+    if (head != null && (body == null || head <= body)) return { dist: head, head: true };
+    return { dist: body, head: false };
+  }
+
+  closestBlock(origin, dir, maxDist) {
+    let best = null;
+    for (const box of this.solids) {
+      const dist = rayBox(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, box, maxDist);
+      if (dist != null && (best == null || dist < best)) best = dist;
+    }
+    if (dir.y < -0.0001) {
+      const ground = -origin.y / dir.y;
+      if (ground > 0.05 && ground < maxDist && (best == null || ground < best)) best = ground;
+    }
+    return best;
+  }
+
+  pushCircle(x, z, feet, height, radius) {
+    for (let pass = 0; pass < 3; pass += 1) {
+      for (const box of this.solids) {
+        const head = feet + height;
+        if (head <= box.miny + 0.05 || feet >= box.maxy - 0.05) continue;
+        const cx = clamp(x, box.minx, box.maxx);
+        const cz = clamp(z, box.minz, box.maxz);
+        let dx = x - cx;
+        let dz = z - cz;
+        const distSq = dx * dx + dz * dz;
+        if (distSq >= radius * radius) continue;
+        const dist = Math.sqrt(distSq);
+        if (dist < 1e-5) {
+          const left = x - box.minx;
+          const right = box.maxx - x;
+          const back = z - box.minz;
+          const front = box.maxz - z;
+          const min = Math.min(left, right, back, front);
+          if (min === left) x = box.minx - radius;
+          else if (min === right) x = box.maxx + radius;
+          else if (min === back) z = box.minz - radius;
+          else z = box.maxz + radius;
+        } else {
+          const push = radius - dist;
+          x += (dx / dist) * push;
+          z += (dz / dist) * push;
+        }
+      }
+    }
+    return { x, z };
+  }
+
+  resolveVertical(x, z, y, prevY, height, vy) {
+    let onGround = false;
+    let floor = 0;
+    for (const box of this.solids) {
+      if (!overlapXZ(x, z, RADIUS, box)) continue;
+      if (vy <= 0 && prevY >= box.maxy - 0.03 && y <= box.maxy && y > box.maxy - 1.4) {
+        floor = Math.max(floor, box.maxy);
+      }
+    }
+    if (y <= floor) {
+      y = floor;
+      vy = 0;
+      onGround = true;
+    }
+    const head = y + height;
+    const prevHead = prevY + height;
+    for (const box of this.solids) {
+      if (!overlapXZ(x, z, RADIUS * 0.92, box)) continue;
+      if (vy > 0 && prevHead <= box.miny + 0.03 && head >= box.miny) {
+        y = box.miny - height - 0.001;
+        vy = 0;
+      }
+    }
+    return { y, vy, onGround };
+  }
+
+  canStand(x, y, z) {
+    const head = y + STAND_H;
+    for (const box of this.solids) {
+      if (!overlapXZ(x, z, RADIUS * 0.9, box)) continue;
+      if (box.miny < head - 0.02 && box.maxy > y + 0.4 && box.miny > y + CROUCH_H - 0.2) return false;
+    }
+    return true;
+  }
+
+  startReload() {
+    const weapon = weapons[this.weaponIndex];
+    const ammo = this.ammo[weapon.id];
+    if (!weapon.magSize || this.reloadTimer > 0 || ammo.mag >= weapon.magSize || ammo.reserve <= 0) return;
+    this.reloadTimer = weapon.reload;
+    this.audio.reload();
+    this.banner = "Reloading";
+    this.bannerTime = weapon.reload;
+  }
+
+  finishReload() {
+    const weapon = weapons[this.weaponIndex];
+    const ammo = this.ammo[weapon.id];
+    const need = weapon.magSize - ammo.mag;
+    const take = Math.min(need, ammo.reserve);
+    ammo.mag += take;
+    ammo.reserve -= take;
+  }
+
+  switchTo(index) {
+    if (index === this.weaponIndex || this.mode !== "playing" || !this.player?.alive) return;
+    this.weaponIndex = index;
+    this.reloadTimer = 0;
+    this.shotCooldown = Math.max(this.shotCooldown, 0.28);
+    this.viewModels.forEach((model, modelIndex) => {
+      model.visible = modelIndex === index;
+    });
+    this.banner = weapons[index].name;
+    this.bannerTime = 0.8;
+  }
+
+  addTracer(start, end, color) {
+    const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    const line = new THREE.Line(geo, mat);
+    line.userData.life = 0.055;
+    line.userData.maxLife = 0.055;
+    this.scene.add(line);
+    this.effects.push(line);
+  }
+
+  addSpark(point, color) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 6, 6),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })
+    );
+    mesh.position.copy(point);
+    mesh.userData.life = 0.12;
+    mesh.userData.maxLife = 0.12;
+    this.scene.add(mesh);
+    this.effects.push(mesh);
+  }
+
+  updateEffects(dt) {
+    this.flash.intensity = Math.max(0, this.flash.intensity - dt * 70);
+    for (let i = this.effects.length - 1; i >= 0; i -= 1) {
+      const effect = this.effects[i];
+      effect.userData.life -= dt;
+      if (effect.material) effect.material.opacity = Math.max(0, effect.userData.life / effect.userData.maxLife);
+      if (effect.userData.life <= 0) {
+        this.scene.remove(effect);
+        effect.geometry?.dispose();
+        effect.material?.dispose();
+        this.effects.splice(i, 1);
+      }
+    }
+  }
+
+  updateBanner(dt) {
+    this.feed.forEach((entry) => {
+      entry.time -= dt;
+    });
+    this.feed = this.feed.filter((entry) => entry.time > 0).slice(-5);
+    if (this.bannerTime > 0) this.bannerTime -= dt;
+  }
+
+  pushFeed(text) {
+    this.feed.push({ text, time: 6 });
+  }
+
+  flashHitmarker(head) {
+    this.hitTime = 0.08;
+    this.hitmarker.classList.add("show");
+    this.hitmarker.classList.toggle("head", head);
+    clearTimeout(this.hitTimer);
+    this.hitTimer = setTimeout(() => this.hitmarker.classList.remove("show", "head"), 80);
+  }
+
+  syncHud() {
+    const weapon = weapons[this.weaponIndex];
+    const ammo = this.ammo[weapon.id];
+    document.getElementById("score-you").textContent = String(this.youScore);
+    document.getElementById("score-bots").textContent = String(this.botScore);
+    document.getElementById("hp-num").textContent = String(Math.ceil(this.player.health));
+    document.getElementById("armor-num").textContent = String(Math.ceil(this.player.armor));
+    document.getElementById("hp-fill").style.width = `${clamp(this.player.health, 0, 100)}%`;
+    document.getElementById("armor-fill").style.width = `${clamp(this.player.armor, 0, 100)}%`;
+    document.getElementById("weapon-name").textContent = weapon.name;
+    document.getElementById("skin-name").textContent = this.skin.name;
+    document.getElementById("mag").textContent = weapon.magSize ? String(ammo.mag) : "—";
+    document.getElementById("reserve").textContent = weapon.magSize ? `/ ${ammo.reserve}` : "";
+    this.bannerEl.textContent = this.bannerTime > 0 ? this.banner : "";
+    const spread = weapon.baseSpread + this.player.bloom + (this.scoping ? 0 : 0.004);
+    this.crosshair.style.setProperty("--gap", `${8 + spread * 1100}px`);
+    this.crosshair.style.display = this.scoping || !this.player.alive ? "none" : "block";
+    this.scopeEl.hidden = !this.scoping;
+    const hurt = Math.max(this.player.hurt, this.player.health < 35 ? (35 - this.player.health) / 70 : 0);
+    this.hurtEl.style.opacity = String(clamp(hurt, 0, 0.85));
+    [...this.hotbarEl.children].forEach((slot, index) => {
+      slot.classList.toggle("on", index === this.weaponIndex);
+    });
+    this.killfeedEl.replaceChildren();
+    for (const entry of this.feed) {
+      const item = document.createElement("li");
+      item.textContent = entry.text;
+      this.killfeedEl.appendChild(item);
+    }
+  }
+
+  drawRadar() {
+    const ctx = this.radarCtx;
+    const map = this.map;
+    const size = 168;
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = "rgba(12, 16, 22, 0.2)";
+    ctx.fillRect(0, 0, size, size);
+    const scale = 148 / Math.max(map.width, map.depth);
+    const toX = (x) => size / 2 + x * scale;
+    const toY = (z) => size / 2 + z * scale;
+    ctx.fillStyle = "rgba(214, 206, 190, 0.85)";
+    for (const box of this.solids) {
+      if (box.maxy - box.miny < 0.4 && box.miny > 3) continue;
+      ctx.fillRect(toX(box.minx), toY(box.minz), (box.maxx - box.minx) * scale, (box.maxz - box.minz) * scale);
+    }
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      ctx.fillStyle = "#ff5a3c";
+      ctx.beginPath();
+      ctx.arc(toX(bot.x), toY(bot.z), 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.translate(toX(this.player.x), toY(this.player.z));
+    ctx.rotate(-this.player.yaw);
+    ctx.fillStyle = "#7dffb3";
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(4, 5);
+    ctx.lineTo(-4, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  onKeyDown(event) {
+    if (event.code === "Escape") return;
+    if (this.mode !== "playing" || !this.player?.alive) return;
+    if (event.repeat) return;
+    this.keys[event.code] = true;
+    if (event.code.startsWith("Digit")) {
+      const index = Number(event.code.slice(5)) - 1;
+      if (index >= 0 && index < weapons.length) this.switchTo(index);
+    }
+    if (event.code === "KeyR") this.startReload();
+    if (event.code === "Space") event.preventDefault();
+  }
+
+  onMouseDown(event) {
+    if (this.mode !== "playing") return;
+    if (event.button === 0) this.lmb = true;
+    if (event.button === 2) this.rmb = true;
+  }
+
+  onMouseUp(event) {
+    if (event.button === 0) {
+      this.lmb = false;
+      this.held = false;
+    }
+    if (event.button === 2) this.rmb = false;
+  }
+
+  onMouseMove(event) {
+    if (this.mode !== "playing" || !this.player?.alive) return;
+    if (document.pointerLockElement !== this.canvas) return;
+    const sens = this.scoping ? 0.00065 : 0.00155;
+    this.player.yaw -= event.movementX * sens;
+    this.player.pitch -= event.movementY * sens;
+    this.player.pitch = clamp(this.player.pitch, -1.35, 1.35);
+  }
+
+  onWheel(event) {
+    if (this.mode !== "playing" || !this.player?.alive) return;
+    const dir = event.deltaY > 0 ? 1 : -1;
+    this.switchTo((this.weaponIndex + dir + weapons.length) % weapons.length);
+  }
+
+  clearScene() {
+    if (!this.scene) return;
+    const objects = [];
+    this.scene.traverse((object) => objects.push(object));
+    const geometries = new Set();
+    const materials = new Set();
+    for (const object of objects) {
+      if (object.geometry && !geometries.has(object.geometry)) {
+        geometries.add(object.geometry);
+        object.geometry.dispose();
+      }
+      const list = object.material ? [].concat(object.material) : [];
+      for (const material of list) {
+        if (materials.has(material)) continue;
+        materials.add(material);
+        if (material.map && !this.baseTextures.has(material.map)) material.map.dispose();
+        material.dispose();
+      }
+    }
+    for (const texture of this.baseTextures) texture.dispose();
+    this.camera.clear();
+    this.scene = null;
+    this.solids = [];
+    this.bots = [];
+    this.effects = [];
+    this.baseTextures = new Set();
+  }
+}

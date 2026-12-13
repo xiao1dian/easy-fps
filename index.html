@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Easy FPS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="hud" hidden>
+      <div id="topbar">
+        <div>
+          <span id="score-you">0</span>
+          <em>you</em>
+        </div>
+        <div id="objective">First to 12</div>
+        <div>
+          <em>bots</em>
+          <span id="score-bots">0</span>
+        </div>
+      </div>
+      <ul id="killfeed"></ul>
+      <div id="crosshair" aria-hidden="true">
+        <span class="arm up"></span>
+        <span class="arm down"></span>
+        <span class="arm left"></span>
+        <span class="arm right"></span>
+        <span class="dot"></span>
+      </div>
+      <div id="hitmarker" aria-hidden="true"></div>
+      <div id="hurt" aria-hidden="true"></div>
+      <div id="scope" hidden aria-hidden="true"></div>
+      <div id="banner"></div>
+      <div id="bottom">
+        <div id="vitals">
+          <div class="vital">
+            <label>HP</label>
+            <div class="bar"><span id="hp-fill"></span></div>
+            <b id="hp-num">100</b>
+          </div>
+          <div class="vital">
+            <label>ARMOR</label>
+            <div class="bar armor"><span id="armor-fill"></span></div>
+            <b id="armor-num">100</b>
+          </div>
+        </div>
+        <div id="weapon-panel">
+          <div id="weapon-name">Ranger</div>
+          <div id="skin-name">Night Ops</div>
+          <div id="ammo"><b id="mag">30</b><span id="reserve">/ 90</span></div>
+        </div>
+      </div>
+      <div id="hotbar"></div>
+      <div id="minimap"><canvas id="radar" width="168" height="168"></canvas></div>
+      <div id="overlay" hidden>
+        <h2 id="overlay-title">Paused</h2>
+        <p id="overlay-text"></p>
+        <div class="row">
+          <button id="overlay-primary" type="button">Resume</button>
+          <button id="overlay-secondary" type="button">Main menu</button>
+        </div>
+      </div>
+    </div>
+
+    <main id="menu">
+      <p class="eyebrow">Easy FPS</p>
+      <h1>Strike Arena</h1>
+      <p class="lede">
+        A small Counter-Strike style shooter. Fight bots, swap guns, pick a skin, and choose a map.
+      </p>
+
+      <section>
+        <h2>Map</h2>
+        <div id="map-list" class="cards"></div>
+      </section>
+
+      <section>
+        <h2>Skin</h2>
+        <div id="skin-list" class="swatches"></div>
+        <div id="skin-preview" class="preview">
+          <div class="gun">
+            <i class="barrel"></i>
+            <i class="body"></i>
+            <i class="grip"></i>
+          </div>
+          <div>
+            <strong id="skin-label">Night Ops</strong>
+            <span>Your guns use this paint.</span>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Bots</h2>
+        <div id="bot-list" class="choices"></div>
+      </section>
+
+      <button id="play" type="button">Play</button>
+
+      <ul class="controls">
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</li>
+        <li><kbd>Mouse</kbd> look</li>
+        <li><kbd>Click</kbd> shoot</li>
+        <li><kbd>Right click</kbd> scope</li>
+        <li><kbd>R</kbd> reload</li>
+        <li><kbd>1</kbd>–<kbd>6</kbd> weapons</li>
+        <li><kbd>Shift</kbd> walk</li>
+        <li><kbd>Ctrl</kbd> crouch</li>
+        <li><kbd>Space</kbd> jump</li>
+        <li><kbd>Esc</kbd> pause</li>
+      </ul>
+    </main>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
