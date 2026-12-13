@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js";
 import { skins, skinById } from "./skins.js";
-import { weapons } from "./weapons.js?v=29";
+import { weapons } from "./weapons.js?v=31";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -551,6 +551,62 @@ function createViewModel(weaponId, skin) {
     const lens = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), ice);
     lens.position.set(0.02, 0.1, -0.15);
     sniper.add(lens);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.78, 5), ice);
+    rail.rotation.x = -Math.PI / 2;
+    rail.position.set(0.02, 0.05, -0.42);
+    sniper.add(rail);
+    const rail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.62, 4), matter);
+    rail2.rotation.x = -Math.PI / 2;
+    rail2.position.set(0.045, 0.02, -0.4);
+    sniper.add(rail2);
+    [-0.78, -0.6, -0.42, -0.24, -0.08].forEach((z, index) => {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.004, 6, 16), index % 2 ? ice : matter);
+      band.position.set(0.02, 0.02, z);
+      sniper.add(band);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), index % 2 ? ice : crystal);
+      gem.scale.set(0.5, 0.85, 1.25);
+      gem.position.set(0.02, 0.058, z + 0.06);
+      gem.rotation.set(0.5, index * 0.4, 0.2);
+      sniper.add(gem);
+      const side = new THREE.Mesh(new THREE.OctahedronGeometry(0.011, 0), ice);
+      side.position.set(index % 2 ? 0.055 : -0.015, 0.02, z);
+      side.rotation.set(0.2, 0.6, index);
+      sniper.add(side);
+    });
+    const starMat = new THREE.MeshBasicMaterial({
+      color: "#ffffff",
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+    });
+    const starIce = new THREE.MeshBasicMaterial({
+      color: "#bff8ff",
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+    });
+    const stars = new THREE.Group();
+    stars.position.set(0.02, 0.02, 0);
+    const starZ = [-0.74, -0.56, -0.38, -0.2];
+    for (let i = 0; i < 8; i += 1) {
+      const star = new THREE.Group();
+      const armA = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), i % 2 ? starMat : starIce);
+      armA.scale.set(0.32, 1.8, 0.32);
+      const armB = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), starMat);
+      armB.scale.set(1.8, 0.32, 0.32);
+      star.add(armA, armB);
+      star.userData.orbit = {
+        angle: (i / 8) * Math.PI * 2,
+        radius: 0.058 + (i % 3) * 0.012,
+        z: starZ[i % starZ.length],
+        spin: i % 2 ? 1.05 : -1.25,
+        phase: i * 0.65,
+        size: 1.05,
+      };
+      poseOrbitCrystal(star, i * 0.2);
+      stars.add(star);
+    }
+    sniper.add(stars);
     const magCrystal = new THREE.MeshPhysicalMaterial({
       color: "#e9fdff",
       emissive: "#7ef4ff",
