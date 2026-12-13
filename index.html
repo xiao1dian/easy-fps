@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=16" />
+    <link rel="stylesheet" href="./src/style.css?v=17" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -23,7 +23,7 @@
         </div>
         <div id="objective">First to 12</div>
         <div>
-          <em>bots</em>
+          <em id="foe-label">bots</em>
           <span id="score-bots">0</span>
         </div>
       </div>
@@ -103,6 +103,21 @@
         <div id="melee-list" class="choices"></div>
       </section>
 
+      <section>
+        <h2>Fight a friend</h2>
+        <p class="lede">One of you presses Host. The other types that code and presses Join.</p>
+        <div class="fight">
+          <button id="host" type="button">Host</button>
+          <input id="room-code" type="text" maxlength="8" placeholder="Friend's code" autocomplete="off" />
+          <button id="join" type="button">Join</button>
+        </div>
+        <p id="room-status"></p>
+        <label class="aim-toggle">
+          <input id="aim-help" type="checkbox" />
+          Aim help. Only on this computer. Press B in a match to turn it on or off.
+        </label>
+      </section>
+
       <button id="play" type="button">Play</button>
 
       <ul class="controls">
@@ -117,6 +132,7 @@
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>C</kbd> slide</li>
         <li><kbd>V</kbd> inspect sniper or karambit</li>
         <li><kbd>F</kbd> sniper inspect</li>
+        <li><kbd>B</kbd> aim help</li>
         <li><kbd>Space</kbd> jump</li>
       </ul>
       </div>
@@ -144,6 +160,7 @@
       </div>
     </div>
 
-    <script type="module" src="./src/main.js?v=39"></script>
+    <script src="./src/vendor/peerjs.min.js?v=40"></script>
+    <script type="module" src="./src/main.js?v=40"></script>
   </body>
 </html>

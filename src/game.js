@@ -909,7 +909,7 @@ export class Game {
     this.mode = "ended";
     this.releaseInput();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
-    this.overlayTitle.textContent = win ? "You win" : "Bots win";
+    this.overlayTitle.textContent = win ? "You win" : this.online ? "You lose" : "Bots win";
     this.overlayText.textContent = `You got ${this.youScore} eliminations. The bots got ${this.botScore}.`;
     this.overlayPrimary.textContent = "Play again";
     this.overlay.hidden = false;
@@ -1004,7 +1004,8 @@ export class Game {
       this.scene.add(bulb);
     }
 
-    const spawn = map.playerSpawns[0];
+    const guest = options.spawn === "guest";
+    const spawn = guest ? map.botSpawns[0] : map.playerSpawns[0];
     this.player = {
       x: spawn[0],
       y: 0,
@@ -1048,12 +1049,31 @@ export class Game {
     this.camera.add(this.flash);
     this.scene.add(this.camera);
 
+    this.online = Boolean(options.online);
+    this.aimbot = Boolean(options.aimbot);
+    this.netAcc = 0;
+    const foeLabel = document.getElementById("foe-label");
+    if (foeLabel) foeLabel.textContent = this.online ? "friend" : "bots";
+
     const count = 1;
     this.bots = [];
-    for (let i = 0; i < count; i += 1) {
-      const spot = map.botSpawns[i % map.botSpawns.length];
-      const jitter = i >= map.botSpawns.length ? 1.4 : 0;
-      this.bots.push(this.makeBot(LOADOUTS[i], spot[0] + jitter, spot[1], i));
+    if (this.online) {
+      const spot = guest ? map.playerSpawns[0] : map.botSpawns[0];
+      const remote = this.makeBot({ name: "Player", style: "rifle", weapon: "rifle" }, spot[0], spot[1], 0);
+      remote.remote = true;
+      remote.netX = remote.x;
+      remote.netY = 0;
+      remote.netZ = remote.z;
+      remote.netYaw = 0;
+      remote.netH = STAND_H;
+      remote.netAlive = true;
+      this.bots.push(remote);
+    } else {
+      for (let i = 0; i < count; i += 1) {
+        const spot = map.botSpawns[i % map.botSpawns.length];
+        const jitter = i >= map.botSpawns.length ? 1.4 : 0;
+        this.bots.push(this.makeBot(LOADOUTS[i], spot[0] + jitter, spot[1], i));
+      }
     }
 
     this.paintHotbar();
@@ -1130,6 +1150,7 @@ export class Game {
     }
 
     for (const bot of this.bots) this.updateBot(bot, dt);
+    this.pushNetState(dt);
     this.updateEffects(dt);
     this.updateBanner(dt);
     this.syncHud();
@@ -1222,6 +1243,7 @@ export class Game {
     player.onGround = vertical.onGround;
 
     const lookPitch = player.pitch + player.recoil;
+    if (this.aimbot) this.snapAim();
     this.camera.position.set(player.x, player.y + player.height - EYE_DROP, player.z);
     this.camera.rotation.y = player.yaw;
     this.camera.rotation.x = lookPitch;
@@ -1499,6 +1521,15 @@ export class Game {
   }
 
   damageBot(bot, damage, head) {
+    if (bot.remote) {
+      if (this.netSend) this.netSend({ t: "hurt", damage, head });
+      if (!this.confirmedHit) {
+        this.confirmedHit = true;
+        this.audio.hit(head);
+        this.flashHitmarker(head);
+      }
+      return;
+    }
     bot.health -= damage;
     paintHealth(bot);
     if (!this.confirmedHit) {
@@ -1544,6 +1575,7 @@ export class Game {
       this.banner = `${bot?.name ?? "A bot"} eliminated you`;
       this.bannerTime = 2;
       this.pushFeed(`${bot?.name ?? "Bot"} eliminated you`);
+      if (this.online && this.netSend) this.netSend({ t: "down" });
       if (this.botScore >= WIN_SCORE) this.finish(false);
       else this.promptLoadout();
     }
@@ -1635,6 +1667,20 @@ export class Game {
   }
 
   updateBot(bot, dt) {
+    if (bot.remote) {
+      const k = Math.min(1, dt * 14);
+      bot.x += ((bot.netX ?? bot.x) - bot.x) * k;
+      bot.y += ((bot.netY ?? bot.y) - bot.y) * k;
+      bot.z += ((bot.netZ ?? bot.z) - bot.z) * k;
+      bot.yaw = bot.netYaw ?? bot.yaw;
+      bot.height = bot.netH ?? bot.height;
+      bot.alive = bot.netAlive ?? bot.alive;
+      bot.mesh.position.set(bot.x, bot.y, bot.z);
+      bot.mesh.rotation.y = bot.yaw;
+      bot.mesh.rotation.x = bot.alive ? 0 : 1.2;
+      if (bot.mesh.userData.sprite) bot.mesh.userData.sprite.visible = bot.alive;
+      return;
+    }
     if (bot.mesh) {
       const time = performance.now() / 1000;
       bot.mesh.traverse((obj) => {
@@ -2030,6 +2076,75 @@ export class Game {
     this.hitTimer = setTimeout(() => this.hitmarker.classList.remove("show", "head"), 80);
   }
 
+  snapAim() {
+    const player = this.player;
+    let best = null;
+    let bestDist = 1e9;
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const dist = Math.hypot(bot.x - player.x, bot.z - player.z);
+      if (dist < bestDist) {
+        best = bot;
+        bestDist = dist;
+      }
+    }
+    if (!best || bestDist < 0.2) return;
+    const dx = best.x - player.x;
+    const dz = best.z - player.z;
+    const eye = player.y + player.height - EYE_DROP;
+    const targetY = best.y + (best.height || STAND_H) * 0.62;
+    player.yaw = Math.atan2(-dx, -dz);
+    player.pitch = clamp(Math.atan2(targetY - eye, bestDist), -1.15, 1.15);
+  }
+
+  pushNetState(dt) {
+    if (!this.online || !this.netSend || !this.player) return;
+    this.netAcc += dt;
+    if (this.netAcc < 0.05) return;
+    this.netAcc = 0;
+    const player = this.player;
+    this.netSend({
+      t: "state",
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      yaw: player.yaw,
+      h: player.height,
+      alive: player.alive,
+      health: player.health,
+    });
+  }
+
+  onNet(msg) {
+    const bot = this.bots.find((entry) => entry.remote);
+    if (!bot || !msg) return;
+    if (msg.t === "state") {
+      bot.netX = msg.x;
+      bot.netY = msg.y;
+      bot.netZ = msg.z;
+      bot.netYaw = msg.yaw;
+      bot.netH = msg.h;
+      bot.netAlive = msg.alive;
+      bot.health = msg.health ?? bot.health;
+      paintHealth(bot);
+      return;
+    }
+    if (msg.t === "hurt") {
+      this.damagePlayer(msg.damage, { name: "Player" });
+      return;
+    }
+    if (msg.t === "down") {
+      bot.alive = false;
+      bot.netAlive = false;
+      bot.health = 0;
+      bot.mesh.userData.sprite.visible = false;
+      this.youScore += 1;
+      this.audio.kill();
+      this.pushFeed("You eliminated Player");
+      if (this.youScore >= WIN_SCORE) this.finish(true);
+    }
+  }
+
   paintFor(weaponId) {
     if (weaponId === "sniper" || weaponId === "knife") return this.skin;
     return skinById(this.weaponSkins[weaponId]);
@@ -2118,6 +2233,13 @@ export class Game {
     if (event.code.startsWith("Digit")) {
       const picked = this.loadoutWeapons()[Number(event.code.slice(5)) - 1];
       if (picked) this.switchTo(weapons.findIndex((weapon) => weapon.id === picked.id));
+    }
+    if (event.code === "KeyB") {
+      this.aimbot = !this.aimbot;
+      if (this.options) this.options.aimbot = this.aimbot;
+      this.banner = this.aimbot ? "Aim help on" : "Aim help off";
+      this.bannerTime = 0.8;
+      if (this.onAimbot) this.onAimbot(this.aimbot);
     }
     if (event.code === "KeyC" && this.player.onGround && this.player.slide <= 0) {
       let ix = 0;

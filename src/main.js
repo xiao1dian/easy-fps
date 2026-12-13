@@ -1,6 +1,6 @@
 import { maps } from "./maps.js";
 import { exclusiveSniper, rollWeaponSkins, skinById } from "./skins.js?v=37";
-import { Game } from "./game.js?v=39";
+import { Game } from "./game.js?v=40";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -146,15 +146,85 @@ paintLoadout();
 mark(mapList, mapId);
 
 const play = document.getElementById("play");
+const roomStatus = document.getElementById("room-status");
+const aimHelp = document.getElementById("aim-help");
+aimHelp.checked = localStorage.getItem("easy-fps-aim") === "1";
+aimHelp.addEventListener("change", () => {
+  localStorage.setItem("easy-fps-aim", aimHelp.checked ? "1" : "0");
+});
+
 let game = null;
+let link = null;
+let inbox = [];
+
+function closeLink() {
+  if (link) {
+    try { link.destroy(); } catch { /* already closed */ }
+    link = null;
+  }
+  inbox = [];
+  if (game) game.netSend = null;
+}
+
+function beginMatch(extra) {
+  if (!game) return;
+  audio.resume();
+  menu.hidden = true;
+  roundLoadout.hidden = true;
+  game.start({
+    mapId: extra.mapId || mapId,
+    skinId: "night",
+    botCount,
+    weaponSkins,
+    aimbot: aimHelp.checked,
+    loadout: { primary: primaryId, secondary: secondaryId },
+    online: extra.online || false,
+    spawn: extra.spawn || "host",
+  });
+  for (const msg of inbox) game.onNet(msg);
+  inbox = [];
+  document.getElementById("view").requestPointerLock();
+}
+
+function roomCode() {
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  let code = "";
+  for (let i = 0; i < 4; i += 1) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return code;
+}
+
+function wireLink(conn) {
+  game.netSend = (msg) => {
+    if (conn.open) conn.send(msg);
+  };
+  conn.on("data", (msg) => {
+    if (msg?.t === "hello") {
+      beginMatch({ online: true, spawn: "guest", mapId: msg.mapId || mapId });
+      return;
+    }
+    if (game && game.mode === "playing") game.onNet(msg);
+    else inbox.push(msg);
+  });
+  conn.on("close", () => {
+    roomStatus.textContent = "Your friend left.";
+    if (game && game.mode === "playing") game.finish(false);
+  });
+}
+
 try {
   game = new Game(document.getElementById("view"), audio);
   game.onQuit = () => {
+    closeLink();
     menu.hidden = false;
     roundLoadout.hidden = true;
+    roomStatus.textContent = "";
   };
   game.onLoadout = () => {
     roundLoadout.hidden = false;
+  };
+  game.onAimbot = (on) => {
+    aimHelp.checked = on;
+    localStorage.setItem("easy-fps-aim", on ? "1" : "0");
   };
 } catch (error) {
   play.disabled = true;
@@ -163,12 +233,64 @@ try {
 }
 
 play.addEventListener("click", () => {
-  if (!game) return;
-  audio.resume();
-  menu.hidden = true;
-  roundLoadout.hidden = true;
-  game.start({ mapId, skinId: "night", botCount, weaponSkins, loadout: { primary: primaryId, secondary: secondaryId } });
-  document.getElementById("view").requestPointerLock();
+  closeLink();
+  beginMatch({ online: false });
+});
+
+document.getElementById("host").addEventListener("click", () => {
+  if (!game || !window.Peer) {
+    roomStatus.textContent = "Multiplayer did not load.";
+    return;
+  }
+  closeLink();
+  const code = roomCode();
+  roomStatus.textContent = "Starting a room...";
+  const peer = new window.Peer(code);
+  link = peer;
+  peer.on("open", () => {
+    roomStatus.textContent = `Your code is ${code}. Tell your friend, then wait.`;
+  });
+  peer.on("connection", (conn) => {
+    wireLink(conn);
+    conn.on("open", () => {
+      roomStatus.textContent = "Friend connected.";
+      conn.send({ t: "hello", mapId });
+      beginMatch({ online: true, spawn: "host", mapId });
+    });
+  });
+  peer.on("error", () => {
+    if (game && (game.mode === "playing" || game.mode === "ended")) return;
+    roomStatus.textContent = "Could not host. Press Host again.";
+    closeLink();
+  });
+});
+
+document.getElementById("join").addEventListener("click", () => {
+  if (!game || !window.Peer) {
+    roomStatus.textContent = "Multiplayer did not load.";
+    return;
+  }
+  const code = document.getElementById("room-code").value.trim().toLowerCase();
+  if (!code) {
+    roomStatus.textContent = "Type your friend's code.";
+    return;
+  }
+  closeLink();
+  roomStatus.textContent = "Joining...";
+  const peer = new window.Peer();
+  link = peer;
+  peer.on("open", () => {
+    const conn = peer.connect(code);
+    wireLink(conn);
+    conn.on("error", () => {
+      roomStatus.textContent = "Could not find that code.";
+    });
+  });
+  peer.on("error", () => {
+    if (game && (game.mode === "playing" || game.mode === "ended")) return;
+    roomStatus.textContent = "Could not join. Check the code.";
+    closeLink();
+  });
 });
 
 document.getElementById("spawn").addEventListener("click", () => {
