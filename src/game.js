@@ -686,18 +686,30 @@ function createViewModel(weaponId, skin) {
       ribbon.rotation.x = -Math.PI / 2;
       sniper.add(ribbon);
     });
-    const fieldMat = auraMaterial("#9ef6ff", 0.16);
+    const shield = new THREE.Group();
+    shield.position.set(0.02, 0.03, -0.32);
+    shield.userData.shield = true;
+    const fieldMat = auraMaterial("#f7feff", 0.2);
     fieldMat.blending = THREE.AdditiveBlending;
+    fieldMat.userData.aura = false;
     const field = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), fieldMat);
     field.scale.set(0.62, 0.46, 2.35);
-    field.position.set(0.02, 0.03, -0.32);
-    sniper.add(field);
-    const veilMat = auraMaterial("#d7c6ff", 0.1);
+    shield.add(field);
+    const veilMat = auraMaterial("#e9fdff", 0.12);
     veilMat.blending = THREE.AdditiveBlending;
+    veilMat.userData.aura = false;
     const veil = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), veilMat);
-    veil.scale.set(0.78, 0.58, 2.55);
-    veil.position.copy(field.position);
-    sniper.add(veil);
+    veil.scale.set(0.78, 0.56, 2.55);
+    shield.add(veil);
+    const rippleMat = auraMaterial("#f4feff", 0.35);
+    rippleMat.blending = THREE.AdditiveBlending;
+    rippleMat.userData.aura = false;
+    for (let i = 0; i < 3; i += 1) {
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.004, 6, 28), rippleMat.clone());
+      ripple.userData.ripple = { offset: i / 3 };
+      shield.add(ripple);
+    }
+    sniper.add(shield);
     const aura = addCrystalAura(sniper, { length: 0.9, centerZ: -0.32, rings: 3, count: 5, scale: 0.55 });
     aura.position.set(0.02, 0.03, 0);
     sniper.position.set(-0.04, 0.02, 0.02);
@@ -1285,6 +1297,17 @@ export class Game {
       const pulse = (this.inspect > 0 ? 2.2 : reloading ? 1.85 : 0.7) + Math.sin(time * (reloading ? 14 : 6)) * (reloading ? 0.55 : 0.3);
       this.viewModels[this.weaponIndex].traverse((obj) => {
         if (obj.userData.orbit) poseOrbitCrystal(obj, time * (reloading ? 2.1 : 1));
+        if (obj.userData.shield) {
+          obj.rotation.y = Math.sin(time * 0.9) * 0.28;
+          obj.rotation.z = time * 0.55;
+          const breathe = 1 + Math.sin(time * 2.1) * 0.05;
+          obj.scale.setScalar(breathe);
+        }
+        if (obj.userData.ripple) {
+          const travel = (time * 0.38 + obj.userData.ripple.offset) % 1;
+          obj.position.z = -0.46 + travel * 0.92;
+          obj.material.opacity = Math.sin(travel * Math.PI) * 0.42;
+        }
         const material = obj.material;
         if (!material) return;
         if (material.userData.crystal) material.emissiveIntensity = pulse;
