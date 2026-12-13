@@ -116,7 +116,7 @@ export const weapons = [
   },
   {
     id: "sniper",
-    name: "Apex",
+    name: "Sniper",
     kind: "semi",
     auto: false,
     damage: 110,

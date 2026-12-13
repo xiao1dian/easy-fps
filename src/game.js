@@ -133,6 +133,91 @@ function makeMaterial(color, metal, roughness) {
   return new THREE.MeshStandardMaterial({ color, metalness: metal, roughness });
 }
 
+function darkMatterMaterial() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#07060d";
+  ctx.fillRect(0, 0, 256, 256);
+  const clouds = ["#5b22d6", "#c43cff", "#2f6dff", "#ff4ec8", "#140824"];
+  for (let i = 0; i < 46; i += 1) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const radius = 10 + Math.random() * 36;
+    const paint = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    paint.addColorStop(0, clouds[i % clouds.length]);
+    paint.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = paint;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 90; i += 1) {
+    ctx.globalAlpha = 0.35 + Math.random() * 0.65;
+    ctx.fillStyle = i % 5 === 0 ? "#f2c9ff" : "#ffffff";
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.4, 1.4);
+  }
+  ctx.globalAlpha = 1;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({
+    map: texture,
+    emissive: "#4a1d86",
+    emissiveMap: texture,
+    emissiveIntensity: 0.62,
+    metalness: 0.78,
+    roughness: 0.32,
+  });
+}
+
+function crystalMaterial() {
+  const material = new THREE.MeshPhysicalMaterial({
+    color: "#bff8ff",
+    emissive: "#7d4dff",
+    emissiveIntensity: 0.85,
+    metalness: 0.05,
+    roughness: 0.04,
+    transmission: 0.72,
+    thickness: 0.45,
+    transparent: true,
+    opacity: 0.92,
+  });
+  material.userData.crystal = true;
+  return material;
+}
+
+function trailMaterial() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  const paint = ctx.createLinearGradient(0, 0, 128, 0);
+  paint.addColorStop(0, "rgba(80,20,180,0)");
+  paint.addColorStop(0.45, "#d7b4ff");
+  paint.addColorStop(0.5, "#ffffff");
+  paint.addColorStop(0.55, "#9a5cff");
+  paint.addColorStop(1, "rgba(40,10,90,0)");
+  ctx.fillStyle = paint;
+  ctx.fillRect(0, 0, 128, 32);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    color: "#e7d4ff",
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  material.userData.flow = true;
+  return material;
+}
+
 function addBox(group, w, h, d, material, x, y, z) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   mesh.position.set(x, y, z);
@@ -178,10 +263,36 @@ function createViewModel(weaponId, skin) {
     addBox(group, 0.07, 0.06, 0.1, accent, 0.03, -0.01, -0.02);
     addBox(group, 0.04, 0.1, 0.05, dark, 0.03, -0.08, 0.08);
   } else if (weaponId === "sniper") {
-    addBarrel(group, 0.016, 0.78, dark, 0.02, 0.02, -0.28);
-    addBox(group, 0.06, 0.07, 0.32, primary, 0.02, 0.0, 0.08);
-    addBarrel(group, 0.028, 0.16, accent, 0.02, 0.07, -0.02);
-    addBox(group, 0.045, 0.08, 0.16, accent, 0.02, -0.01, 0.22);
+    const matter = darkMatterMaterial();
+    const crystal = crystalMaterial();
+    const trail = trailMaterial();
+    const lens = crystalMaterial();
+    lens.emissive.set("#f4fbff");
+    const sniper = new THREE.Group();
+    addBox(sniper, 0.08, 0.1, 0.34, matter, 0.02, -0.02, 0.28);
+    addBox(sniper, 0.055, 0.07, 0.16, matter, 0.02, 0.02, 0.16);
+    addBox(sniper, 0.09, 0.08, 0.36, matter, 0.02, 0.0, 0.02);
+    addBox(sniper, 0.03, 0.05, 0.08, crystal, 0.07, 0.0, 0.04);
+    addBarrel(sniper, 0.018, 1.15, matter, 0.02, 0.015, -0.48);
+    addBarrel(sniper, 0.008, 1.05, crystal, 0.02, 0.03, -0.46);
+    addBarrel(sniper, 0.042, 0.42, matter, 0.02, 0.1, -0.12);
+    addBarrel(sniper, 0.05, 0.04, lens, 0.02, 0.1, -0.34);
+    addBarrel(sniper, 0.034, 0.05, crystal, 0.02, 0.1, 0.08);
+    const muzzle = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), crystal);
+    muzzle.position.set(0.02, 0.015, -1.08);
+    muzzle.rotation.set(0.4, 0.8, 0.2);
+    sniper.add(muzzle);
+    [[0.07, 0.05, -0.62], [-0.03, 0.06, -0.78], [0.05, -0.02, -0.9]].forEach(([x, y, z], index) => {
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0), crystal);
+      shard.position.set(x, y, z);
+      shard.rotation.set(0.5, index, 0.8);
+      sniper.add(shard);
+    });
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.02, 0.95), trail);
+    ribbon.position.set(0.02, -0.015, -0.55);
+    sniper.add(ribbon);
+    sniper.position.set(0.0, 0.03, -0.05);
+    group.add(sniper);
   } else {
     addBarrel(group, 0.02, 0.58, dark, 0.02, 0.025, -0.22);
     addBox(group, 0.065, 0.08, 0.3, primary, 0.02, 0.0, 0.06);
@@ -193,7 +304,7 @@ function createViewModel(weaponId, skin) {
   return group;
 }
 
-function createBotMesh() {
+function createBotMesh(weaponId) {
   const group = new THREE.Group();
   const vest = makeMaterial("#d2652e", 0.08, 0.78);
   const cloth = makeMaterial("#2c3138", 0.02, 0.9);
@@ -212,7 +323,15 @@ function createBotMesh() {
   head.position.set(0, 1.55, 0);
   group.add(head);
   addBox(group, 0.2, 0.07, 0.2, band, 0, 1.66, 0);
-  addBox(group, 0.08, 0.08, 0.42, gunMat, 0.22, 0.98, -0.22);
+  if (weaponId === "sniper") {
+    const longGun = makeMaterial("#1a1028", 0.7, 0.35);
+    longGun.emissive = new THREE.Color("#6a2ca8");
+    longGun.emissiveIntensity = 0.4;
+    addBox(group, 0.06, 0.06, 0.95, longGun, 0.2, 1.02, -0.42);
+    addBox(group, 0.05, 0.07, 0.22, crystalMaterial(), 0.2, 1.12, -0.28);
+  } else {
+    addBox(group, 0.08, 0.08, 0.42, gunMat, 0.22, 0.98, -0.22);
+  }
 
   const canvas = document.createElement("canvas");
   canvas.width = 64;
@@ -496,7 +615,7 @@ export class Game {
   }
 
   makeBot(loadout, x, z, index) {
-    const mesh = createBotMesh();
+    const mesh = createBotMesh(loadout.weapon);
     mesh.position.set(x, 0, z);
     this.scene.add(mesh);
     const bot = {
@@ -660,6 +779,15 @@ export class Game {
     this.viewRoot.scale.setScalar(1.2);
     this.viewRoot.rotation.x = -player.kick;
     this.viewRoot.visible = !sniperScope && player.alive;
+    if (weapon.id === "sniper") {
+      const pulse = 0.7 + Math.sin(performance.now() / 170) * 0.3;
+      this.viewModels[this.weaponIndex].traverse((obj) => {
+        const material = obj.material;
+        if (!material) return;
+        if (material.userData.crystal) material.emissiveIntensity = pulse;
+        if (material.userData.flow && material.map) material.map.offset.x = (performance.now() / 380) % 1;
+      });
+    }
 
     const fov = sniperScope ? 28 : this.scoping ? 50 : 72;
     this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 14);
@@ -762,8 +890,10 @@ export class Game {
     }
 
     const end = origin.clone().addScaledVector(dir, Math.max(0.2, limit));
-    this.addTracer(origin.clone().addScaledVector(dir, 0.35), end, fromPlayer ? this.skin.accent : "#ff8a3d");
-    this.addSpark(end, fromPlayer && hit ? "#ffd0d0" : "#ffd8a8");
+    const muzzle = origin.clone().addScaledVector(dir, 0.35);
+    if (weapon.id === "sniper") this.addSniperTrail(muzzle, end);
+    else this.addTracer(muzzle, end, fromPlayer ? this.skin.accent : "#ff8a3d");
+    this.addSpark(end, weapon.id === "sniper" ? "#e7d4ff" : fromPlayer && hit ? "#ffd0d0" : "#ffd8a8");
 
     if (!hit) return;
     let damage = weapon.damage * this.falloff(hit.dist, weapon) * damageScale;
@@ -1176,6 +1306,35 @@ export class Game {
     this.bannerTime = 0.8;
   }
 
+  addSniperTrail(start, end) {
+    const delta = end.clone().sub(start);
+    const length = Math.max(0.2, delta.length());
+    const direction = delta.normalize();
+    const middle = start.clone().addScaledVector(direction, length * 0.5);
+    const beams = [
+      [0.09, "#6a22e8", 0.38, 0.36],
+      [0.03, "#f7f1ff", 0.95, 0.3],
+    ];
+    for (const [width, color, opacity, life] of beams) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(width, width, length),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      mesh.position.copy(middle);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction);
+      mesh.userData.life = life;
+      mesh.userData.maxLife = life;
+      this.scene.add(mesh);
+      this.effects.push(mesh);
+    }
+  }
+
   addTracer(start, end, color) {
     const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
     const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
@@ -1243,7 +1402,7 @@ export class Game {
     document.getElementById("hp-fill").style.width = `${clamp(this.player.health, 0, 100)}%`;
     document.getElementById("armor-fill").style.width = `${clamp(this.player.armor, 0, 100)}%`;
     document.getElementById("weapon-name").textContent = weapon.name;
-    document.getElementById("skin-name").textContent = this.skin.name;
+    document.getElementById("skin-name").textContent = weapon.id === "sniper" ? "Dark Matter" : this.skin.name;
     document.getElementById("mag").textContent = weapon.magSize ? String(ammo.mag) : "—";
     document.getElementById("reserve").textContent = weapon.magSize ? `/ ${ammo.reserve}` : "";
     this.bannerEl.textContent = this.bannerTime > 0 ? this.banner : "";
