@@ -320,63 +320,62 @@ function createViewModel(weaponId, skin) {
   } else if (weaponId === "sniper") {
     const matter = darkMatterMaterial();
     const crystal = crystalMaterial();
-    const gold = new THREE.MeshStandardMaterial({
-      color: "#f2c14d",
-      emissive: "#7a5a12",
-      emissiveIntensity: 0.35,
-      metalness: 0.82,
-      roughness: 0.28,
-    });
-    const hole = makeMaterial("#07060c", 0.15, 0.7);
+    const ice = crystalMaterial();
+    ice.color.set("#e7fbff");
+    ice.emissive.set("#b7e6ff");
     const trail = trailMaterial();
     const sniper = new THREE.Group();
-    addBox(sniper, 0.09, 0.1, 0.34, matter, 0.02, -0.02, 0.1);
-    addBox(sniper, 0.045, 0.12, 0.07, matter, 0.02, -0.1, 0.08);
-    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 8, 18), matter);
-    bow.rotation.y = Math.PI / 2;
-    bow.position.set(0.02, -0.09, 0.28);
-    sniper.add(bow);
-    const bowGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), crystal);
-    bowGem.position.set(0.02, -0.09, 0.28);
-    sniper.add(bowGem);
-    addBarrel(sniper, 0.028, 1.05, matter, 0.02, 0.02, -0.38);
-    addBarrel(sniper, 0.012, 0.98, crystal, 0.02, 0.02, -0.36);
-    addBox(sniper, 0.04, 0.16, 0.09, crystal, 0.02, -0.08, -0.22);
-    addBox(sniper, 0.04, 0.12, 0.07, crystal, 0.02, -0.06, -0.08);
-    addBox(sniper, 0.042, 0.03, 0.035, hole, 0.02, -0.02, -0.15);
-    addBarrel(sniper, 0.04, 0.045, gold, 0.02, 0.02, -0.92);
-    addBarrel(sniper, 0.016, 0.02, hole, 0.02, 0.02, -0.948);
-    addBarrel(sniper, 0.05, 0.3, crystal, 0.02, 0.12, -0.05);
-    addBarrel(sniper, 0.058, 0.028, gold, 0.02, 0.12, -0.21);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.012, 16), crystal);
-    lens.rotation.x = Math.PI / 2;
-    lens.position.set(0.02, 0.12, -0.228);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.9, 6), matter);
+    core.rotation.x = -Math.PI / 2;
+    core.position.set(0.02, 0.02, -0.34);
+    sniper.add(core);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.032, 1.05, 6), crystal);
+    barrel.rotation.x = -Math.PI / 2;
+    barrel.position.set(0.02, 0.02, -0.36);
+    sniper.add(barrel);
+    const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.7, 5), ice);
+    ridge.rotation.x = -Math.PI / 2;
+    ridge.position.set(0.02, 0.05, -0.26);
+    sniper.add(ridge);
+    const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), ice);
+    tip.scale.set(0.65, 0.65, 1.9);
+    tip.position.set(0.02, 0.02, -0.94);
+    sniper.add(tip);
+    const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), crystal);
+    body.scale.set(0.72, 0.8, 1.65);
+    body.position.set(0.02, 0.0, 0.1);
+    sniper.add(body);
+    const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0), matter);
+    heart.scale.set(0.85, 0.7, 1.4);
+    heart.position.set(0.02, -0.005, 0.1);
+    sniper.add(heart);
+    const grip = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.15, 5), crystal);
+    grip.position.set(0.02, -0.09, 0.12);
+    sniper.add(grip);
+    const stock = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), crystal);
+    stock.scale.set(0.5, 0.65, 1.45);
+    stock.rotation.x = 0.45;
+    stock.position.set(0.02, -0.01, 0.28);
+    sniper.add(stock);
+    const scope = new THREE.Mesh(new THREE.OctahedronGeometry(0.062, 0), ice);
+    scope.scale.set(0.62, 0.7, 1.7);
+    scope.position.set(0.02, 0.1, -0.02);
+    sniper.add(scope);
+    const lens = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), ice);
+    lens.position.set(0.02, 0.1, -0.15);
     sniper.add(lens);
-    const keyCircle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.018, 12), hole);
-    keyCircle.rotation.x = Math.PI / 2;
-    keyCircle.position.set(0.02, 0.128, -0.236);
-    sniper.add(keyCircle);
-    addBox(sniper, 0.012, 0.03, 0.018, hole, 0.02, 0.1, -0.236);
-    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 14), gold);
-    badge.rotation.z = Math.PI / 2;
-    badge.position.set(-0.045, 0.12, -0.04);
-    sniper.add(badge);
-    const sideHole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.016, 10), hole);
-    sideHole.rotation.z = Math.PI / 2;
-    sideHole.position.set(-0.052, 0.128, -0.04);
-    sniper.add(sideHole);
-    addBox(sniper, 0.016, 0.024, 0.01, hole, -0.054, 0.104, -0.04);
-    [[0.08, 0.08, -0.42, 0.042], [-0.045, 0.09, -0.58, 0.036], [0.06, 0.0, -0.28, 0.032], [0.0, 0.18, -0.16, 0.03]].forEach(([x, y, z, size]) => {
+    [[0.055, 0.055, -0.42, 0.03, 0.6], [-0.03, 0.06, -0.58, 0.024, 1.1], [0.04, -0.01, -0.22, 0.026, 0.3], [0.0, 0.15, 0.04, 0.022, 0.8]].forEach(([x, y, z, size, spin]) => {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(size, 0), crystal);
+      shard.scale.set(0.7, 0.7, 1.6);
       shard.position.set(x, y, z);
-      shard.rotation.set(0.5, 0.7, 0.4);
+      shard.rotation.set(spin, 0.4, 0.2);
       sniper.add(shard);
     });
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.016, 0.9), trail);
-    ribbon.position.set(0.02, -0.012, -0.42);
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.85), trail);
+    ribbon.position.set(0.02, -0.01, -0.38);
     sniper.add(ribbon);
-    const aura = addCrystalAura(sniper, { length: 1.05, centerZ: -0.32, rings: 6, count: 6, scale: 0.85 });
-    aura.position.set(0.02, 0.04, 0);
+    const aura = addCrystalAura(sniper, { length: 1.05, centerZ: -0.3, rings: 6, count: 8, scale: 0.8 });
+    aura.position.set(0.02, 0.03, 0);
     sniper.position.set(-0.04, 0.02, 0.02);
     group.add(sniper);
   } else {
@@ -410,20 +409,17 @@ function createBotMesh(weaponId) {
   group.add(head);
   addBox(group, 0.2, 0.07, 0.2, band, 0, 1.66, 0);
   if (weaponId === "sniper") {
-    const longGun = makeMaterial("#1a1028", 0.7, 0.35);
-    longGun.emissive = new THREE.Color("#6a2ca8");
-    longGun.emissiveIntensity = 0.4;
     const crystal = crystalMaterial();
-    addBox(group, 0.05, 0.05, 0.9, longGun, 0.2, 1.05, -0.38);
-    addBox(group, 0.05, 0.11, 0.08, crystal, 0.2, 0.95, -0.62);
-    addBox(group, 0.05, 0.08, 0.055, crystal, 0.2, 0.97, -0.5);
-    addBox(group, 0.07, 0.07, 0.16, crystal, 0.2, 1.16, -0.18);
-    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 12), longGun);
-    bow.rotation.y = Math.PI / 2;
-    bow.position.set(0.2, 0.98, 0.05);
-    group.add(bow);
-    const aura = addCrystalAura(group, { length: 1.05, centerZ: 0, rings: 5, count: 6, scale: 0.72 });
-    aura.position.set(0.2, 1.05, -0.38);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 0.9, 6), crystal);
+    barrel.rotation.x = -Math.PI / 2;
+    barrel.position.set(0.2, 1.05, -0.36);
+    group.add(barrel);
+    const scope = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), crystal);
+    scope.scale.set(0.6, 0.65, 1.4);
+    scope.position.set(0.2, 1.14, -0.16);
+    group.add(scope);
+    const aura = addCrystalAura(group, { length: 1.0, centerZ: 0, rings: 4, count: 6, scale: 0.65 });
+    aura.position.set(0.2, 1.05, -0.36);
   } else {
     addBox(group, 0.08, 0.08, 0.42, gunMat, 0.22, 0.98, -0.22);
   }
