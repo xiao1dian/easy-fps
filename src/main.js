@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=42";
+import { Game } from "./game.js?v=43";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -16,6 +16,11 @@ try {
 }
 
 const menu = document.getElementById("menu");
+const account = document.getElementById("account");
+const OWNER = "kevin";
+const OWNER_HASH = "5f2041136dd690fa64bbd8cfd502f9a50cbf3aa48c4b25820c265da5adc5fe7a";
+const SESSION_KEY = "easy-fps-session";
+const USERS_KEY = "easy-fps-users";
 const mapList = document.getElementById("map-list");
 const inventoryEl = document.getElementById("inventory");
 const SAVE_KEY = "easy-fps-inventory";
@@ -279,10 +284,108 @@ mark(missionList, missionId);
 const play = document.getElementById("play");
 const roomStatus = document.getElementById("room-status");
 const aimHelp = document.getElementById("aim-help");
+const aimRow = document.getElementById("aim-row");
+const aimKey = document.getElementById("aim-key");
+const who = document.getElementById("who");
+let session = loadSession();
+let authMode = "login";
 aimHelp.checked = localStorage.getItem("easy-fps-aim") === "1";
 aimHelp.addEventListener("change", () => {
+  if (!isOwner()) {
+    aimHelp.checked = false;
+    return;
+  }
   localStorage.setItem("easy-fps-aim", aimHelp.checked ? "1" : "0");
 });
+
+function loadSession() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY));
+    if (saved && typeof saved.name === "string" && typeof saved.proof === "string") return saved;
+  } catch {
+    /* ask them to log in */
+  }
+  return null;
+}
+
+function loadUsers() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(USERS_KEY));
+    if (saved && typeof saved === "object") return saved;
+  } catch {
+    /* no accounts yet */
+  }
+  return {};
+}
+
+async function hashPassword(password) {
+  const data = new TextEncoder().encode(password);
+  const buf = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function isOwner() {
+  return session?.name === OWNER && session?.proof === OWNER_HASH;
+}
+
+function showAccount(mode) {
+  authMode = mode;
+  account.hidden = false;
+  menu.hidden = true;
+  document.getElementById("auth-title").textContent = mode === "signup" ? "Sign up" : "Log in";
+  document.getElementById("auth-submit").textContent = mode === "signup" ? "Sign up" : "Log in";
+  document.getElementById("tab-login").classList.toggle("on", mode === "login");
+  document.getElementById("tab-signup").classList.toggle("on", mode === "signup");
+  document.getElementById("auth-pass").autocomplete = mode === "signup" ? "new-password" : "current-password";
+}
+
+function enterGame() {
+  account.hidden = true;
+  menu.hidden = false;
+  const owner = isOwner();
+  who.textContent = `Signed in as ${session.name}`;
+  aimRow.hidden = !owner;
+  aimKey.hidden = !owner;
+  if (!owner) aimHelp.checked = false;
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  const error = document.getElementById("auth-error");
+  const name = document.getElementById("auth-name").value.trim().toLowerCase();
+  const password = document.getElementById("auth-pass").value;
+  if (!/^[a-z0-9]{3,16}$/.test(name)) {
+    error.textContent = "Use 3 to 16 letters or numbers.";
+    return;
+  }
+  if (password.length < 4) {
+    error.textContent = "Password needs at least 4 characters.";
+    return;
+  }
+  const proof = await hashPassword(password);
+  const users = loadUsers();
+  if (authMode === "signup") {
+    if (name === OWNER || users[name]) {
+      error.textContent = "That name is taken.";
+      return;
+    }
+    users[name] = proof;
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  } else if (name === OWNER) {
+    if (proof !== OWNER_HASH) {
+      error.textContent = "Wrong username or password.";
+      return;
+    }
+  } else if (users[name] !== proof) {
+    error.textContent = "Wrong username or password.";
+    return;
+  }
+  session = { name, proof };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  error.textContent = "";
+  document.getElementById("auth-pass").value = "";
+  enterGame();
+}
 
 let game = null;
 let link = null;
@@ -298,7 +401,7 @@ function closeLink() {
 }
 
 function beginMatch(extra) {
-  if (!game) return;
+  if (!game || !session) return;
   audio.resume();
   menu.hidden = true;
   roundLoadout.hidden = true;
@@ -307,7 +410,8 @@ function beginMatch(extra) {
     skinId: "night",
     botCount,
     weaponSkins,
-    aimbot: aimHelp.checked,
+    aimbot: isOwner() && aimHelp.checked,
+    ownerAim: isOwner(),
     loadout: { primary: primaryId, secondary: secondaryId },
     online: extra.online || false,
     spawn: extra.spawn || "host",
@@ -349,14 +453,19 @@ try {
   game = new Game(document.getElementById("view"), audio);
   game.onQuit = () => {
     closeLink();
-    menu.hidden = false;
     roundLoadout.hidden = true;
     roomStatus.textContent = "";
+    if (session) enterGame();
+    else showAccount("login");
   };
   game.onLoadout = () => {
     roundLoadout.hidden = false;
   };
   game.onAimbot = (on) => {
+    if (!isOwner()) {
+      aimHelp.checked = false;
+      return;
+    }
     aimHelp.checked = on;
     localStorage.setItem("easy-fps-aim", on ? "1" : "0");
   };
@@ -434,6 +543,21 @@ document.getElementById("join").addEventListener("click", () => {
     closeLink();
   });
 });
+
+document.getElementById("tab-login").addEventListener("click", () => showAccount("login"));
+document.getElementById("tab-signup").addEventListener("click", () => showAccount("signup"));
+document.getElementById("auth-form").addEventListener("submit", (event) => {
+  submitAuth(event);
+});
+document.getElementById("logout").addEventListener("click", () => {
+  session = null;
+  localStorage.removeItem(SESSION_KEY);
+  closeLink();
+  if (game && game.mode !== "menu") game.stop();
+  showAccount("login");
+});
+if (session) enterGame();
+else showAccount("login");
 
 document.getElementById("spawn").addEventListener("click", () => {
   if (!game) return;

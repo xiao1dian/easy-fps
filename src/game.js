@@ -1174,7 +1174,8 @@ export class Game {
     this.scene.add(this.camera);
 
     this.online = Boolean(options.online);
-    this.aimbot = Boolean(options.aimbot);
+    this.ownerAim = Boolean(options.ownerAim);
+    this.aimbot = this.ownerAim && Boolean(options.aimbot);
     this.netAcc = 0;
     const foeLabel = document.getElementById("foe-label");
     if (foeLabel) foeLabel.textContent = this.online ? "friend" : "bots";
@@ -2688,7 +2689,7 @@ export class Game {
       this.bannerTime = 0.8;
       if (this.onThird) this.onThird(this.thirdPerson);
     }
-    if (event.code === "KeyB") {
+    if (event.code === "KeyB" && this.ownerAim) {
       this.aimbot = !this.aimbot;
       if (this.options) this.options.aimbot = this.aimbot;
       this.banner = this.aimbot ? "Aim help on" : "Aim help off";

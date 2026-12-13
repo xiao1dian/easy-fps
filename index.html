@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=18" />
+    <link rel="stylesheet" href="./src/style.css?v=19" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -74,9 +74,27 @@
       </div>
     </div>
 
-    <main id="menu">
+    <main id="account">
+      <p class="eyebrow">Easy FPS</p>
+      <h1 id="auth-title">Log in</h1>
+      <p class="lede">Make a username and password to play.</p>
+      <div class="menu-tabs">
+        <button type="button" id="tab-login" class="on">Log in</button>
+        <button type="button" id="tab-signup">Sign up</button>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <label>Username <input id="auth-name" autocomplete="username" maxlength="16" /></label>
+        <label>Password <input id="auth-pass" type="password" autocomplete="current-password" /></label>
+        <p id="auth-error"></p>
+        <button id="auth-submit" type="submit">Log in</button>
+      </form>
+    </main>
+
+    <main id="menu" hidden>
       <p class="eyebrow">Easy FPS</p>
       <h1>Strike Arena</h1>
+      <p id="who" class="lede"></p>
+      <button id="logout" type="button">Log out</button>
       <p class="lede">
         A small Counter-Strike style shooter. Fight bots, swap guns, and choose a map.
       </p>
@@ -121,9 +139,9 @@
           <button id="join" type="button">Join</button>
         </div>
         <p id="room-status"></p>
-        <label class="aim-toggle">
+        <label id="aim-row" class="aim-toggle" hidden>
           <input id="aim-help" type="checkbox" />
-          Aim help. Only on this computer. Press B in a match to turn it on or off.
+          Aim help. Only your account has this. Press B in a match to turn it on or off.
         </label>
       </section>
 
@@ -141,7 +159,7 @@
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>C</kbd> slide</li>
         <li><kbd>V</kbd> inspect sniper or karambit</li>
         <li><kbd>F</kbd> sniper inspect</li>
-        <li><kbd>B</kbd> aim help</li>
+        <li id="aim-key" hidden><kbd>B</kbd> aim help</li>
         <li><kbd>T</kbd> third person</li>
         <li><kbd>Space</kbd> jump</li>
       </ul>
@@ -175,6 +193,6 @@
     </div>
 
     <script src="./src/vendor/peerjs.min.js?v=41"></script>
-    <script type="module" src="./src/main.js?v=42"></script>
+    <script type="module" src="./src/main.js?v=43"></script>
   </body>
 </html>
