@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js";
-import { skins, skinById } from "./skins.js";
-import { weapons } from "./weapons.js?v=35";
+import { skinById, weaponSkins } from "./skins.js?v=37";
+import { weapons } from "./weapons.js?v=37";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -584,7 +584,7 @@ function createViewModel(weaponId, skin) {
     bandMat.emissiveIntensity = 1.6;
     bandMat.userData.crystal = true;
     [-0.8, -0.64, -0.48, -0.32, -0.16].forEach((z) => {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.011, 8, 28), bandMat);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.013, 8, 28), bandMat);
       band.position.set(0.02, 0.02, z);
       sniper.add(band);
     });
@@ -612,7 +612,7 @@ function createViewModel(weaponId, skin) {
       star.add(armA, armB);
       star.userData.orbit = {
         angle: (i / 8) * Math.PI * 2,
-        radius: 0.072 + (i % 3) * 0.01,
+        radius: 0.092 + (i % 3) * 0.012,
         z: starZ[i % starZ.length],
         spin: i % 2 ? 1.05 : -1.25,
         phase: i * 0.65,
@@ -734,7 +734,8 @@ function createBotMesh(weaponId) {
   const cloth = makeMaterial("#2c3138", 0.02, 0.9);
   const skinMat = makeMaterial("#e2b89a", 0.02, 0.82);
   const band = makeMaterial("#c62828", 0.1, 0.6);
-  const gunMat = makeMaterial("#1c1e22", 0.4, 0.48);
+  const botPaint = weaponSkins[Math.floor(Math.random() * weaponSkins.length)];
+  const gunMat = makeMaterial(weaponId === "sniper" ? "#1c1e22" : botPaint.primary, 0.4, 0.48);
   const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.18);
   legGeo.translate(0, -0.36, 0);
   const legL = new THREE.Mesh(legGeo, cloth);
@@ -748,17 +749,8 @@ function createBotMesh(weaponId) {
   group.add(head);
   addBox(group, 0.2, 0.07, 0.2, band, 0, 1.66, 0);
   if (weaponId === "sniper") {
-    const crystal = crystalMaterial();
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 0.9, 6), crystal);
-    barrel.rotation.x = -Math.PI / 2;
-    barrel.position.set(0.2, 1.05, -0.36);
-    group.add(barrel);
-    const scope = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), crystal);
-    scope.scale.set(0.6, 0.65, 1.4);
-    scope.position.set(0.2, 1.14, -0.16);
-    group.add(scope);
-    const aura = addCrystalAura(group, { length: 1.0, centerZ: 0, rings: 4, count: 6, scale: 0.65 });
-    aura.position.set(0.2, 1.05, -0.36);
+    addBox(group, 0.05, 0.05, 0.78, gunMat, 0.2, 1.05, -0.32);
+    addBox(group, 0.06, 0.045, 0.16, gunMat, 0.2, 1.14, -0.12);
   } else {
     addBox(group, 0.08, 0.08, 0.42, gunMat, 0.22, 0.98, -0.22);
   }
@@ -926,6 +918,7 @@ export class Game {
     const skin = skinById(options.skinId);
     this.map = map;
     this.skin = skin;
+    this.weaponSkins = options.weaponSkins || {};
     this.youScore = 0;
     this.botScore = 0;
     this.feed = [];
@@ -1033,7 +1026,7 @@ export class Game {
     this.viewRoot.position.set(0.16, -0.1, -0.48);
     this.viewRoot.scale.setScalar(1.2);
     this.viewModels = weapons.map((weapon) => {
-      const model = createViewModel(weapon.id, skin);
+      const model = createViewModel(weapon.id, this.paintFor(weapon.id));
       model.visible = weapon.id === this.primaryId;
       this.viewRoot.add(model);
       return model;
@@ -2015,6 +2008,17 @@ export class Game {
     this.hitTimer = setTimeout(() => this.hitmarker.classList.remove("show", "head"), 80);
   }
 
+  paintFor(weaponId) {
+    if (weaponId === "sniper" || weaponId === "knife") return this.skin;
+    return skinById(this.weaponSkins[weaponId]);
+  }
+
+  skinLabel(weaponId) {
+    if (weaponId === "sniper") return "Dark Matter";
+    if (weaponId === "knife") return "Crystal";
+    return this.paintFor(weaponId).name;
+  }
+
   syncHud() {
     const weapon = weapons[this.weaponIndex];
     const ammo = this.ammo[weapon.id];
@@ -2025,7 +2029,7 @@ export class Game {
     document.getElementById("hp-fill").style.width = `${clamp(this.player.health, 0, 100)}%`;
     document.getElementById("armor-fill").style.width = `${clamp(this.player.armor, 0, 100)}%`;
     document.getElementById("weapon-name").textContent = weapon.name;
-    document.getElementById("skin-name").textContent = weapon.id === "sniper" ? "Dark Matter" : this.skin.name;
+    document.getElementById("skin-name").textContent = this.skinLabel(weapon.id);
     document.getElementById("mag").textContent = weapon.magSize ? String(ammo.mag) : "—";
     document.getElementById("reserve").textContent = weapon.magSize ? `/ ${ammo.reserve}` : "";
     this.bannerEl.textContent = this.bannerTime > 0 ? this.banner : "";

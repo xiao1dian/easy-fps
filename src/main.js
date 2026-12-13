@@ -1,6 +1,6 @@
 import { maps } from "./maps.js";
-import { skins } from "./skins.js";
-import { Game } from "./game.js?v=35";
+import { exclusiveSniper, rollWeaponSkins, skinById } from "./skins.js?v=37";
+import { Game } from "./game.js?v=37";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -17,12 +17,11 @@ try {
 
 const menu = document.getElementById("menu");
 const mapList = document.getElementById("map-list");
-const skinList = document.getElementById("skin-list");
-const skinLabel = document.getElementById("skin-label");
-const gunParts = document.querySelectorAll("#skin-preview .gun i");
+const inventoryEl = document.getElementById("inventory");
+const SAVE_KEY = "easy-fps-inventory";
 
 let mapId = maps[0].id;
-let skinId = skins[0].id;
+let weaponSkins = loadInventory();
 let primaryId = "rifle";
 let secondaryId = "pistol";
 const botCount = 1;
@@ -47,13 +46,16 @@ const roundSecondary = document.getElementById("round-secondary");
 const roundMelee = document.getElementById("round-melee");
 const roundLoadout = document.getElementById("round-loadout");
 
-function paintSkin(skin) {
-  skinLabel.textContent = skin.name;
-  gunParts.forEach((part) => {
-    part.style.background = part.classList.contains("grip") || part.classList.contains("barrel")
-      ? skin.accent
-      : skin.primary;
-  });
+function loadInventory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (saved && saved.rifle && saved.shotgun && saved.smg && saved.pistol && saved.revolver) return saved;
+  } catch {
+    /* a fresh roll is fine */
+  }
+  const rolled = rollWeaponSkins();
+  localStorage.setItem(SAVE_KEY, JSON.stringify(rolled));
+  return rolled;
 }
 
 function mark(container, selected) {
@@ -74,18 +76,38 @@ maps.forEach((map) => {
   mapList.appendChild(button);
 });
 
-skins.forEach((skin) => {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.id = skin.id;
-  button.style.background = `linear-gradient(135deg, ${skin.primary}, ${skin.accent})`;
-  button.title = skin.name;
+const ownedGuns = [
+  { id: "sniper", name: "Sniper", exclusive: true, skinName: exclusiveSniper.name, note: "Exclusive. Only you have this crystal skin.", primary: exclusiveSniper.primary, accent: exclusiveSniper.accent },
+  { id: "rifle", name: "Ranger", note: "Machine gun" },
+  { id: "shotgun", name: "Breacher", note: "Shotgun" },
+  { id: "smg", name: "Spectre", note: "Assault rifle" },
+  { id: "pistol", name: "Viper-9", note: "Pistol" },
+  { id: "revolver", name: "Revolver", note: "Revolver" },
+  { id: "knife", name: "Karambit", skinName: "Crystal", note: "Your knife.", primary: "#e7fbff", accent: "#7d4dff" },
+];
+
+ownedGuns.forEach((gun) => {
+  const skin = gun.exclusive || gun.id === "knife" ? null : skinById(weaponSkins[gun.id]);
+  const card = document.createElement("article");
+  card.className = gun.exclusive ? "inv-card exclusive" : "inv-card";
+  const skinName = skin ? skin.name : gun.skinName;
+  const primary = skin ? skin.primary : gun.primary;
+  const accent = skin ? skin.accent : gun.accent;
+  const tag = gun.exclusive ? `Exclusive · ${skinName}` : skinName;
+  card.innerHTML = `<strong>${gun.name}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${gun.note}</p>`;
+  card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${primary}, ${accent})`;
+  inventoryEl.appendChild(card);
+});
+
+document.querySelectorAll(".menu-tabs button").forEach((button) => {
   button.addEventListener("click", () => {
-    skinId = skin.id;
-    paintSkin(skin);
-    mark(skinList, skinId);
+    const page = button.dataset.page;
+    document.getElementById("page-play").hidden = page !== "play";
+    document.getElementById("page-inventory").hidden = page !== "inventory";
+    document.querySelectorAll(".menu-tabs button").forEach((tab) => {
+      tab.classList.toggle("on", tab === button);
+    });
   });
-  skinList.appendChild(button);
 });
 
 function addChoices(containers, items, pick) {
@@ -122,8 +144,6 @@ addChoices([meleeList, roundMelee], melee, () => {});
 paintLoadout();
 
 mark(mapList, mapId);
-mark(skinList, skinId);
-paintSkin(skins[0]);
 
 const play = document.getElementById("play");
 let game = null;
@@ -147,7 +167,7 @@ play.addEventListener("click", () => {
   audio.resume();
   menu.hidden = true;
   roundLoadout.hidden = true;
-  game.start({ mapId, skinId, botCount, loadout: { primary: primaryId, secondary: secondaryId } });
+  game.start({ mapId, skinId: "night", botCount, weaponSkins, loadout: { primary: primaryId, secondary: secondaryId } });
   document.getElementById("view").requestPointerLock();
 });
 

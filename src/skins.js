@@ -49,6 +49,40 @@ export const skins = [
   },
 ];
 
+export const weaponSkins = [
+  { id: "ash", name: "Ash Circuit", primary: "#3a3f4a", accent: "#ff7a3c", sleeve: "#2a2e36", metal: 0.6 },
+  { id: "tide", name: "Tide Line", primary: "#1d4e6b", accent: "#7ee0ff", sleeve: "#16384c", metal: 0.45 },
+  { id: "ember", name: "Ember", primary: "#6b2418", accent: "#ffb15a", sleeve: "#3d1612", metal: 0.5 },
+  { id: "moss", name: "Moss", primary: "#2f4a32", accent: "#c6d48a", sleeve: "#243628", metal: 0.3 },
+  { id: "ivory", name: "Ivory", primary: "#e7e1d4", accent: "#8d7a62", sleeve: "#cfc6b6", metal: 0.35 },
+  { id: "violet", name: "Violet Static", primary: "#241833", accent: "#c084fc", sleeve: "#1a1226", metal: 0.55 },
+  { id: "sand", name: "Sandstorm", primary: "#c4a574", accent: "#5c4630", sleeve: "#8d7350", metal: 0.4 },
+  { id: "steel", name: "Cold Steel", primary: "#8d97a3", accent: "#d5dde6", sleeve: "#4d5660", metal: 0.85 },
+];
+
+export const exclusiveSniper = {
+  id: "crystal",
+  name: "Dark Matter",
+  primary: "#bff8ff",
+  accent: "#7d4dff",
+};
+
 export function skinById(id) {
-  return skins.find((skin) => skin.id === id) ?? skins[0];
+  return weaponSkins.find((skin) => skin.id === id) ?? skins.find((skin) => skin.id === id) ?? skins[0];
+}
+
+export function rollWeaponSkins() {
+  const guns = ["rifle", "shotgun", "smg", "pistol", "revolver"];
+  const pool = weaponSkins.slice();
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const swap = Math.floor(Math.random() * (i + 1));
+    const hold = pool[i];
+    pool[i] = pool[swap];
+    pool[swap] = hold;
+  }
+  const owned = {};
+  guns.forEach((id, index) => {
+    owned[id] = pool[index].id;
+  });
+  return owned;
 }

@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=15" />
+    <link rel="stylesheet" href="./src/style.css?v=16" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -74,9 +74,15 @@
       <p class="eyebrow">Easy FPS</p>
       <h1>Strike Arena</h1>
       <p class="lede">
-        A small Counter-Strike style shooter. Fight bots, swap guns, pick a skin, and choose a map.
+        A small Counter-Strike style shooter. Fight bots, swap guns, and choose a map.
       </p>
 
+      <div class="menu-tabs">
+        <button type="button" data-page="play" class="on">Play</button>
+        <button type="button" data-page="inventory">Inventory</button>
+      </div>
+
+      <div id="page-play">
       <section>
         <h2>Map</h2>
         <div id="map-list" class="cards"></div>
@@ -97,22 +103,6 @@
         <div id="melee-list" class="choices"></div>
       </section>
 
-      <section>
-        <h2>Skin</h2>
-        <div id="skin-list" class="swatches"></div>
-        <div id="skin-preview" class="preview">
-          <div class="gun">
-            <i class="barrel"></i>
-            <i class="body"></i>
-            <i class="grip"></i>
-          </div>
-          <div>
-            <strong id="skin-label">Night Ops</strong>
-            <span>Your guns use this paint.</span>
-          </div>
-        </div>
-      </section>
-
       <button id="play" type="button">Play</button>
 
       <ul class="controls">
@@ -129,6 +119,15 @@
         <li><kbd>F</kbd> sniper inspect</li>
         <li><kbd>Space</kbd> jump</li>
       </ul>
+      </div>
+
+      <div id="page-inventory" hidden>
+        <section>
+          <h2>Your skins</h2>
+          <p class="lede">The crystal sniper is exclusive to you. Your other guns have their own skins.</p>
+          <div id="inventory" class="inventory"></div>
+        </section>
+      </div>
     </main>
 
     <div id="round-loadout" hidden>
@@ -145,6 +144,6 @@
       </div>
     </div>
 
-    <script type="module" src="./src/main.js?v=35"></script>
+    <script type="module" src="./src/main.js?v=37"></script>
   </body>
 </html>
