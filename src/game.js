@@ -206,29 +206,26 @@ function auraMaterial(color, opacity) {
 const ORBIT_UP = new THREE.Vector3(0, 1, 0);
 const ORBIT_OUT = new THREE.Vector3();
 
-function addCrystalAura(parent, { length, centerZ, rings = 8, count = 8, scale = 1 }) {
+function addCrystalAura(parent, { length, centerZ, rings = 8, count = 10, scale = 1 }) {
   const aura = new THREE.Group();
-  const gemMat = auraMaterial("#d7c4ff", 0.38);
-  const spikeMat = auraMaterial("#b7efff", 0.28);
-  const gemGeo = new THREE.OctahedronGeometry(0.02 * scale, 0);
-  const bigGeo = new THREE.OctahedronGeometry(0.03 * scale, 0);
-  const spikeGeo = new THREE.ConeGeometry(0.008 * scale, 0.07 * scale, 5);
+  const field = auraMaterial("#d8c8ff", 0.2);
+  const sheet = new THREE.PlaneGeometry(0.13 * scale, 0.07 * scale);
   for (let ring = 0; ring < rings; ring += 1) {
     const along = rings === 1 ? 0.5 : ring / (rings - 1);
     const z = centerZ + length * 0.5 - along * length;
-    const radius = (0.072 + Math.sin(along * Math.PI) * 0.014) * scale;
+    const radius = (0.062 + Math.sin(along * Math.PI) * 0.016) * scale;
     for (let i = 0; i < count; i += 1) {
-      const kind = (i + ring) % 3;
-      const mesh = new THREE.Mesh(kind === 0 ? spikeGeo : kind === 1 ? bigGeo : gemGeo, kind === 0 ? spikeMat : gemMat);
+      const mesh = new THREE.Mesh(sheet, field);
       mesh.userData.orbit = {
-        angle: (i / count) * Math.PI * 2 + ring * 0.5,
-        radius: radius * (kind === 1 ? 1.18 : 1),
+        field: true,
+        angle: (i / count) * Math.PI * 2 + ring * 0.4,
+        radius,
         z,
-        spin: (ring % 2 === 0 ? 0.95 : -0.72) * (0.75 + along),
-        phase: i * 0.8 + ring * 0.35,
-        size: (kind === 1 ? 1.05 : 0.8) * (0.85 + (i % 3) * 0.1),
+        spin: ring % 2 === 0 ? 0.32 : -0.24,
+        phase: i * 0.55 + ring,
+        size: 0.9 + (i % 4) * 0.06,
       };
-      poseOrbitCrystal(mesh, 0);
+      poseOrbitCrystal(mesh, ring * 0.15);
       aura.add(mesh);
     }
   }
@@ -243,8 +240,8 @@ function poseOrbitCrystal(mesh, time) {
   mesh.position.set(Math.cos(angle) * breathe, Math.sin(angle) * breathe, orbit.z + Math.sin(time * 1.5 + orbit.phase) * 0.02);
   ORBIT_OUT.set(Math.cos(angle), Math.sin(angle), 0.14).normalize();
   mesh.quaternion.setFromUnitVectors(ORBIT_UP, ORBIT_OUT);
-  mesh.rotateZ(time * 1.8 + orbit.phase);
-  mesh.scale.setScalar(orbit.size * (0.86 + Math.sin(time * 3 + orbit.phase) * 0.14));
+  if (!orbit.field) mesh.rotateZ(time * 1.8 + orbit.phase);
+  mesh.scale.setScalar(orbit.size * (orbit.field ? 0.92 + Math.sin(time * 1.6 + orbit.phase) * 0.1 : 0.86 + Math.sin(time * 3 + orbit.phase) * 0.14));
 }
 
 function trailMaterial() {
@@ -380,7 +377,7 @@ function createViewModel(weaponId, skin) {
     sniper.add(ribbon);
     const aura = addCrystalAura(sniper, { length: 1.05, centerZ: -0.32, rings: 6, count: 6, scale: 0.85 });
     aura.position.set(0.02, 0.04, 0);
-    sniper.position.set(-0.04, 0.07, 0.02);
+    sniper.position.set(-0.04, 0.02, 0.02);
     group.add(sniper);
   } else {
     addBarrel(group, 0.02, 0.58, dark, 0.02, 0.025, -0.22);
@@ -462,6 +459,7 @@ export class Game {
     this.lmb = false;
     this.rmb = false;
     this.aimToggle = false;
+    this.scopeBreak = false;
     this.held = false;
     this.scene = null;
     this.solids = [];
@@ -581,6 +579,7 @@ export class Game {
     this.lmb = false;
     this.rmb = false;
     this.aimToggle = false;
+    this.scopeBreak = false;
     this.held = false;
   }
 
@@ -816,7 +815,8 @@ export class Game {
     if (walking) speed = 2.45;
     if (wantsCrouch && !sliding) speed *= 0.62;
     if (player.sinceShot < 0.16) speed *= weapon.moveMul;
-    const aiming = (this.aimToggle || this.rmb) && weapon.id !== "knife" && this.reloadTimer <= 0;
+    if (this.scopeBreak && !this.rmb) this.scopeBreak = false;
+    const aiming = !this.scopeBreak && (this.aimToggle || this.rmb) && weapon.id !== "knife" && this.reloadTimer <= 0;
     this.scoping = aiming;
     if (aiming) speed *= weapon.scope ? 0.45 : 0.72;
     const fx = -Math.sin(player.yaw);
@@ -880,9 +880,10 @@ export class Game {
     const moving = input > 0 && player.onGround;
     this.bob += dt * (moving ? 10 : 2);
     const sniperScope = this.scoping && weapon.scope;
+    const sniperDrop = weapon.id === "sniper" ? 0.05 : 0;
     this.viewRoot.position.set(
       (sniperScope ? 0.16 : this.scoping ? 0.05 : 0.16) + Math.sin(this.bob) * (moving ? 0.008 : 0),
-      -0.1 + (moving ? Math.abs(Math.cos(this.bob)) * 0.008 : 0) - player.kick * 0.02,
+      -0.1 - sniperDrop + (moving ? Math.abs(Math.cos(this.bob)) * 0.008 : 0) - player.kick * 0.02,
       (this.scoping && !sniperScope ? -0.32 : -0.48) - player.kick * 0.04
     );
     this.viewRoot.scale.setScalar(1.2);
@@ -898,7 +899,7 @@ export class Game {
         const material = obj.material;
         if (!material) return;
         if (material.userData.crystal) material.emissiveIntensity = pulse;
-        if (material.userData.aura) material.opacity = 0.28 + Math.sin(time * 2.4) * 0.08;
+        if (material.userData.aura) material.opacity = 0.14 + Math.sin(time * 1.8) * 0.05;
         if (material.userData.flow && material.map) material.map.offset.x = (time * 2.6) % 1;
       });
     }
@@ -944,6 +945,11 @@ export class Game {
     this.confirmedHit = false;
     this.audio.shoot(weapon.id);
     this.flash.intensity = weapon.id === "knife" ? 0 : 3.2;
+    if (weapon.scope && this.scoping) {
+      this.aimToggle = false;
+      this.scopeBreak = true;
+      this.scoping = false;
+    }
 
     let spread = weapon.baseSpread + aimedBloom;
     const moving = Math.hypot(player.vx, player.vz) > 1.4;
