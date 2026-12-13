@@ -153,7 +153,7 @@ export const weapons = [
     recoil: 0.07,
     magSize: 5,
     reserve: 20,
-    reload: 2.7,
+    reload: 3.2,
     falloffStart: 50,
     falloffEnd: 100,
     minMul: 0.92,
