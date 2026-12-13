@@ -364,6 +364,13 @@ function createViewModel(weaponId, skin) {
     const lens = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), ice);
     lens.position.set(0.02, 0.1, -0.15);
     sniper.add(lens);
+    const mag = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.09, 6), matter);
+    mag.rotation.z = Math.PI / 2;
+    mag.position.set(0.11, 0.02, 0.05);
+    sniper.add(mag);
+    const magCap = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), ice);
+    magCap.position.set(0.16, 0.02, 0.05);
+    sniper.add(magCap);
     [[0.055, 0.055, -0.42, 0.03, 0.6], [-0.03, 0.06, -0.58, 0.024, 1.1], [0.04, -0.01, -0.22, 0.026, 0.3], [0.0, 0.15, 0.04, 0.022, 0.8]].forEach(([x, y, z, size, spin]) => {
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(size, 0), crystal);
       shard.scale.set(0.7, 0.7, 1.6);
@@ -456,6 +463,7 @@ export class Game {
     this.rmb = false;
     this.aimToggle = false;
     this.scopeBreak = false;
+    this.inspect = 0;
     this.held = false;
     this.scene = null;
     this.solids = [];
@@ -757,6 +765,7 @@ export class Game {
     const player = this.player;
     player.grace = Math.max(0, player.grace - dt);
     player.sinceShot += dt;
+    this.inspect = Math.max(0, this.inspect - dt);
     player.hurt = Math.max(0, player.hurt - dt);
     player.recoil = Math.max(0, player.recoil - dt * (this.lmb ? 0.16 : 0.9));
     player.kick = Math.max(0, player.kick - dt * 4.8);
@@ -884,12 +893,23 @@ export class Game {
     );
     this.viewRoot.scale.setScalar(1.2);
     this.viewRoot.rotation.x = -player.kick;
+    this.viewRoot.rotation.y = 0;
     this.viewRoot.rotation.z = sliding ? 0.14 : 0;
+    if (weapon.id === "sniper" && this.inspect > 0) {
+      const t = 1 - this.inspect / 2.6;
+      const rise = t < 0.2 ? t / 0.2 : t > 0.78 ? (1 - t) / 0.22 : 1;
+      const spin = t < 0.2 ? 0 : t > 0.78 ? 1 - (t - 0.78) / 0.22 : (t - 0.2) / 0.58;
+      this.viewRoot.rotation.z += rise * 1.05;
+      this.viewRoot.rotation.y = spin * 1.35;
+      this.viewRoot.position.y += rise * 0.07;
+      this.viewRoot.position.z += rise * 0.1;
+      this.viewRoot.position.x -= rise * 0.05;
+    }
     if (sliding) this.viewRoot.position.y -= 0.05;
     this.viewRoot.visible = !sniperScope && player.alive;
     if (weapon.id === "sniper") {
       const time = performance.now() / 1000;
-      const pulse = 0.7 + Math.sin(time * 6) * 0.3;
+      const pulse = (this.inspect > 0 ? 1.35 : 0.7) + Math.sin(time * 6) * 0.3;
       this.viewModels[this.weaponIndex].traverse((obj) => {
         if (obj.userData.orbit) poseOrbitCrystal(obj, time);
         const material = obj.material;
@@ -917,7 +937,7 @@ export class Game {
     const weapon = weapons[this.weaponIndex];
     const triggered = weapon.auto ? this.lmb : this.lmb && !this.held;
     if (!this.lmb) this.held = false;
-    if (!triggered || this.shotCooldown > 0 || this.reloadTimer > 0 || !this.player.alive) return;
+    if (!triggered || this.shotCooldown > 0 || this.reloadTimer > 0 || this.inspect > 0 || !this.player.alive) return;
     const ammo = this.ammo[weapon.id];
     if (weapon.magSize && ammo.mag <= 0) {
       this.startReload();
@@ -1421,6 +1441,7 @@ export class Game {
     if (index === this.weaponIndex || this.mode !== "playing" || !this.player?.alive) return;
     this.weaponIndex = index;
     this.reloadTimer = 0;
+    this.inspect = 0;
     this.shotCooldown = Math.max(this.shotCooldown, 0.28);
     this.viewModels.forEach((model, modelIndex) => {
       model.visible = modelIndex === index;
@@ -1598,6 +1619,14 @@ export class Game {
       this.player.slideZ = -Math.cos(this.player.yaw);
       this.banner = "Slide";
       this.bannerTime = 0.45;
+    }
+    if (event.code === "KeyF" && weapons[this.weaponIndex].id === "sniper" && this.inspect <= 0 && this.reloadTimer <= 0) {
+      this.aimToggle = false;
+      this.scopeBreak = true;
+      this.scoping = false;
+      this.inspect = 2.6;
+      this.banner = "Mythic";
+      this.bannerTime = 1;
     }
     if (event.code === "KeyE") this.aimToggle = !this.aimToggle;
     if (event.code === "KeyR") this.startReload();
