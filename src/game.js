@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js";
 import { skins, skinById } from "./skins.js";
-import { weapons } from "./weapons.js?v=27";
+import { weapons } from "./weapons.js?v=28";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -560,7 +560,7 @@ function createViewModel(weaponId, skin) {
     });
     magCrystal.userData.mag = true;
     const mag = new THREE.Group();
-    mag.position.set(-0.03, -0.09, 0.04);
+    mag.position.set(-0.02, -0.07, -0.42);
     mag.rotation.z = -0.08;
     const magBody = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.14, 6), magCrystal);
     magBody.scale.set(1.05, 1, 0.72);
