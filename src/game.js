@@ -597,7 +597,7 @@ function createViewModel(weaponId, skin, exclusive) {
     bandMat.opacity = 0.96;
     bandMat.emissiveIntensity = 1.6;
     bandMat.userData.crystal = true;
-    [-0.8, -0.64, -0.48, -0.32, -0.16].forEach((z) => {
+    [-0.68, -0.52, -0.36, -0.2, -0.04].forEach((z) => {
       const band = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.013, 8, 28), bandMat);
       band.position.set(0.02, 0.02, z);
       sniper.add(band);
