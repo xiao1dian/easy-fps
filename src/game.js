@@ -2186,23 +2186,12 @@ export class Game {
       }
     }
     if (!best) {
-      this.banner = "Get behind";
+      this.banner = "Get closer";
       this.bannerTime = 0.5;
       return;
     }
-    const dx = player.x - best.x;
-    const dz = player.z - best.z;
-    const dist = Math.hypot(dx, dz) || 1;
-    const facingX = -Math.sin(best.yaw);
-    const facingZ = -Math.cos(best.yaw);
-    const behind = facingX * (dx / dist) + facingZ * (dz / dist);
-    if (behind > -0.2) {
-      this.banner = "Get behind";
-      this.bannerTime = 0.55;
-      return;
-    }
     this.damageBot(best, 500, false);
-    this.banner = "Backstab";
+    this.banner = "Stab";
     this.bannerTime = 0.7;
   }
 
