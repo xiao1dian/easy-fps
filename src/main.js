@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=65";
+import { Game } from "./game.js?v=68";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -292,6 +292,28 @@ missions.forEach((mission) => {
 });
 mark(missionList, missionId);
 
+const botLevels = [
+  { id: "easy", name: "Easy", blurb: "Slow pistol bots" },
+  { id: "medium", name: "Medium", blurb: "Ranger bots" },
+  { id: "hard", name: "Hard", blurb: "Sniper bots" },
+];
+let botRank = localStorage.getItem("easy-fps-bots") || "medium";
+if (!botLevels.some((level) => level.id === botRank)) botRank = "medium";
+const botList = document.getElementById("bot-list");
+botLevels.forEach((level) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.id = level.id;
+  button.innerHTML = `<strong>${level.name}</strong><span>${level.blurb}</span>`;
+  button.addEventListener("click", () => {
+    botRank = level.id;
+    localStorage.setItem("easy-fps-bots", botRank);
+    mark(botList, botRank);
+  });
+  botList.appendChild(button);
+});
+mark(botList, botRank);
+
 const play = document.getElementById("play");
 const roomStatus = document.getElementById("room-status");
 const aimHelp = document.getElementById("aim-help");
@@ -429,6 +451,7 @@ function beginMatch(extra) {
     online: extra.online || false,
     spawn: extra.spawn || "host",
     mission: extra.online ? "gunfight" : missionId,
+    botRank: extra.online ? "medium" : botRank,
     coins,
     thirdPerson: localStorage.getItem("easy-fps-third") === "1",
   });
