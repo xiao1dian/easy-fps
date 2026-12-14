@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=68";
+import { Game } from "./game.js?v=69";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -319,6 +319,8 @@ const roomStatus = document.getElementById("room-status");
 const aimHelp = document.getElementById("aim-help");
 const aimRow = document.getElementById("aim-row");
 const aimKey = document.getElementById("aim-key");
+const burstSniper = document.getElementById("burst-sniper");
+const burstRow = document.getElementById("burst-row");
 const who = document.getElementById("who");
 let session = loadSession();
 let authMode = "login";
@@ -329,6 +331,13 @@ aimHelp.addEventListener("change", () => {
     return;
   }
   localStorage.setItem("easy-fps-aim", aimHelp.checked ? "1" : "0");
+});
+burstSniper.addEventListener("change", () => {
+  if (!isOwner()) {
+    burstSniper.checked = false;
+    return;
+  }
+  localStorage.setItem("easy-fps-burst", burstSniper.checked ? "1" : "0");
 });
 
 function loadSession() {
@@ -380,7 +389,13 @@ function enterGame() {
   renderLocker();
   aimRow.hidden = !owner;
   aimKey.hidden = !owner;
-  if (!owner) aimHelp.checked = false;
+  burstRow.hidden = !owner;
+  if (!owner) {
+    aimHelp.checked = false;
+    burstSniper.checked = false;
+  } else {
+    burstSniper.checked = localStorage.getItem("easy-fps-burst") !== "0";
+  }
 }
 
 async function submitAuth(event) {
@@ -447,6 +462,7 @@ function beginMatch(extra) {
     aimbot: isOwner() && aimHelp.checked,
     ownerAim: isOwner(),
     crystal: isOwner(),
+    burstSniper: isOwner() && burstSniper.checked,
     loadout: { primary: primaryId, secondary: secondaryId },
     online: extra.online || false,
     spawn: extra.spawn || "host",

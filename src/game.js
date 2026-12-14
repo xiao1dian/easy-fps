@@ -1229,6 +1229,10 @@ export class Game {
     this.inspectDur = 2.6;
     this.slash = 0;
     this.held = false;
+    this.burstLeft = 0;
+    this.burstGap = 0;
+    this.burstDir = null;
+    this.burstSniper = false;
     this.scene = null;
     this.solids = [];
     this.bots = [];
@@ -1353,6 +1357,8 @@ export class Game {
     this.aimToggle = false;
     this.scopeBreak = false;
     this.held = false;
+    this.burstLeft = 0;
+    this.burstDir = null;
   }
 
   build(options) {
@@ -1361,6 +1367,7 @@ export class Game {
     this.map = map;
     this.skin = skin;
     this.crystal = Boolean(options.crystal);
+    this.burstSniper = Boolean(options.burstSniper) && this.crystal;
     this.weaponSkins = options.weaponSkins || {};
     this.youScore = 0;
     this.botScore = 0;
@@ -1379,9 +1386,7 @@ export class Game {
     this.stepTime = 0;
     this.hitTime = 0;
     this.ammo = {};
-    for (const weapon of weapons) {
-      this.ammo[weapon.id] = { mag: weapon.magSize, reserve: weapon.reserve };
-    }
+    this.fillAmmo();
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(map.sky);
@@ -2085,14 +2090,24 @@ export class Game {
     }
   }
 
-  updateTrigger() {
+  updateTrigger(dt) {
+    this.tickBurst(dt);
     const weapon = weapons[this.weaponIndex];
     const triggered = weapon.auto ? this.lmb : this.lmb && !this.held;
     if (!this.lmb) this.held = false;
+    if (this.burstLeft > 0) return;
     if (!triggered || this.shotCooldown > 0 || this.reloadTimer > 0 || this.inspect > 0 || !this.player.alive) return;
     const ammo = this.ammo[weapon.id];
     if (weapon.magSize && ammo.mag <= 0) {
       this.startReload();
+      return;
+    }
+    if (this.burstSniper && weapon.id === "sniper") {
+      this.burstLeft = Math.min(3, ammo.mag);
+      this.burstGap = 0;
+      this.burstDir = null;
+      this.held = true;
+      this.tickBurst(0);
       return;
     }
     this.fire(weapon);
@@ -2100,7 +2115,40 @@ export class Game {
     this.shotCooldown = weapon.cooldown;
   }
 
-  fire(weapon) {
+  tickBurst(dt) {
+    if (this.burstLeft <= 0) return;
+    this.burstGap -= dt;
+    if (this.burstGap > 0) return;
+    const weapon = weapons[this.weaponIndex];
+    const ammo = this.ammo[weapon.id];
+    if (weapon.id !== "sniper" || !this.burstSniper || this.reloadTimer > 0 || this.inspect > 0 || !ammo || ammo.mag <= 0) {
+      this.burstLeft = 0;
+      this.burstDir = null;
+      if (ammo && weapon.id === "sniper" && ammo.mag <= 0) this.startReload();
+      return;
+    }
+    this.fire(weapon, this.burstDir);
+    if (this.burstLeft <= 0) return;
+    this.burstLeft -= 1;
+    if (this.burstLeft > 0) this.burstGap = 0.08;
+    else {
+      this.burstDir = null;
+      this.shotCooldown = 0.38;
+    }
+  }
+
+  magCap(weapon) {
+    if (weapon.id === "sniper" && this.burstSniper) return 9;
+    return weapon.magSize;
+  }
+
+  fillAmmo() {
+    for (const weapon of weapons) {
+      this.ammo[weapon.id] = { mag: this.magCap(weapon), reserve: weapon.reserve };
+    }
+  }
+
+  fire(weapon, forcedDir) {
     const player = this.player;
     const ammo = this.ammo[weapon.id];
     if (weapon.magSize) ammo.mag -= 1;
@@ -2108,12 +2156,14 @@ export class Game {
     player.kick = Math.min(0.28, player.kick + (weapon.id === "shotgun" || weapon.id === "sniper" ? 0.12 : 0.055));
     const aimedRecoil = player.recoil;
     const aimedBloom = player.bloom;
-    player.recoil = Math.min(0.28, player.recoil + weapon.recoil);
-    player.bloom = Math.min(0.08, player.bloom + weapon.bloom);
+    if (!forcedDir) {
+      player.recoil = Math.min(0.28, player.recoil + weapon.recoil);
+      player.bloom = Math.min(0.08, player.bloom + weapon.bloom);
+    }
     this.confirmedHit = false;
     this.audio.shoot(weapon.id);
     this.flash.intensity = weapon.id === "knife" ? 0 : 3.2;
-    if (weapon.scope && this.scoping) {
+    if (weapon.scope && this.scoping && this.burstLeft <= 1) {
       this.aimToggle = false;
       this.scopeBreak = true;
       this.scoping = false;
@@ -2128,11 +2178,12 @@ export class Game {
     else if (this.scoping) spread *= 0.35;
 
     const origin = new THREE.Vector3(player.x, player.y + player.height - EYE_DROP, player.z);
-    const pellets = weapon.pellets || 1;
+    const pellets = forcedDir ? 1 : weapon.pellets || 1;
     const sliding = player.slide > 0;
     for (let i = 0; i < pellets; i += 1) {
-      let dir = this.spreadDir(player.yaw, player.pitch + aimedRecoil, spread);
-      if (sliding && weapon.id !== "knife") dir = this.correctSlideShot(origin, dir);
+      let dir = forcedDir ? forcedDir.clone() : this.spreadDir(player.yaw, player.pitch + aimedRecoil, spread);
+      if (!forcedDir && sliding && weapon.id !== "knife") dir = this.correctSlideShot(origin, dir);
+      if (!forcedDir && this.burstLeft > 1) this.burstDir = dir.clone();
       this.shootRay(origin, dir, weapon, null, 1, true);
     }
     for (const bot of this.bots) {
@@ -2374,9 +2425,9 @@ export class Game {
     player.recoil = 0;
     player.bloom = 0;
     player.slide = 0;
-    for (const weapon of weapons) {
-      this.ammo[weapon.id] = { mag: weapon.magSize, reserve: weapon.reserve };
-    }
+    this.fillAmmo();
+    this.burstLeft = 0;
+    this.burstDir = null;
     this.reloadTimer = 0;
     this.choosing = false;
     this.viewModels.forEach((model) => resetReload(model));
@@ -2713,7 +2764,10 @@ export class Game {
   startReload() {
     const weapon = weapons[this.weaponIndex];
     const ammo = this.ammo[weapon.id];
-    if (!weapon.magSize || this.reloadTimer > 0 || ammo.mag >= weapon.magSize || ammo.reserve <= 0 || this.inspect > 0) return;
+    const cap = this.magCap(weapon);
+    if (!cap || this.reloadTimer > 0 || ammo.mag >= cap || ammo.reserve <= 0 || this.inspect > 0) return;
+    this.burstLeft = 0;
+    this.burstDir = null;
     this.aimToggle = false;
     this.scopeBreak = true;
     this.scoping = false;
@@ -2726,7 +2780,7 @@ export class Game {
   finishReload() {
     const weapon = weapons[this.weaponIndex];
     const ammo = this.ammo[weapon.id];
-    const need = weapon.magSize - ammo.mag;
+    const need = this.magCap(weapon) - ammo.mag;
     const take = Math.min(need, ammo.reserve);
     ammo.mag += take;
     ammo.reserve -= take;
@@ -2738,6 +2792,8 @@ export class Game {
     this.viewModels.forEach((model) => resetReload(model));
     this.reloadTimer = 0;
     this.inspect = 0;
+    this.burstLeft = 0;
+    this.burstDir = null;
     this.shotCooldown = Math.max(this.shotCooldown, 0.28);
     this.viewModels.forEach((model, modelIndex) => {
       model.visible = modelIndex === index;
@@ -2960,8 +3016,9 @@ export class Game {
     document.getElementById("armor-fill").style.width = `${clamp(this.player.armor, 0, 100)}%`;
     document.getElementById("weapon-name").textContent = weapon.name;
     document.getElementById("skin-name").textContent = this.skinLabel(weapon.id);
-    document.getElementById("mag").textContent = weapon.magSize ? String(ammo.mag) : "—";
-    document.getElementById("reserve").textContent = weapon.magSize ? `/ ${ammo.reserve}` : "";
+    const cap = this.magCap(weapon);
+    document.getElementById("mag").textContent = cap ? String(ammo.mag) : "—";
+    document.getElementById("reserve").textContent = cap ? `/ ${ammo.reserve}` : "";
     this.bannerEl.textContent = this.bannerTime > 0 ? this.banner : "";
     const spread = weapon.baseSpread + this.player.bloom + (this.scoping ? 0 : 0.004);
     this.crosshair.style.setProperty("--gap", `${8 + spread * 1100}px`);

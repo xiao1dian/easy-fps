@@ -200,7 +200,7 @@ h2 {
   background: #2a2118;
 }
 
-#page-play[hidden], #page-inventory[hidden], #menu[hidden], #account[hidden], #aim-row[hidden], #aim-key[hidden] { display: none; }
+#page-play[hidden], #page-inventory[hidden], #menu[hidden], #account[hidden], #aim-row[hidden], #aim-key[hidden], #burst-row[hidden] { display: none; }
 
 .auth-form {
   display: flex;

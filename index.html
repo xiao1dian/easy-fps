@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=19" />
+    <link rel="stylesheet" href="./src/style.css?v=20" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -148,6 +148,10 @@
           <input id="aim-help" type="checkbox" />
           Aim help. Only your account has this. Press B in a match to turn it on or off.
         </label>
+        <label id="burst-row" class="aim-toggle" hidden>
+          <input id="burst-sniper" type="checkbox" />
+          Burst sniper. Your sniper holds 9 and fires 3 in a row. Each shot hits as hard as before.
+        </label>
       </section>
 
       <button id="play" type="button">Play</button>
@@ -198,6 +202,6 @@
     </div>
 
     <script src="./src/vendor/peerjs.min.js?v=41"></script>
-    <script type="module" src="./src/main.js?v=70"></script>
+    <script type="module" src="./src/main.js?v=73"></script>
   </body>
 </html>
