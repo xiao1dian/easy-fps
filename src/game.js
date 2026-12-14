@@ -1218,7 +1218,15 @@ function paintHealth(bot) {
   ctx.fillStyle = "#1b1e24";
   ctx.fillRect(0, 0, 64, 8);
   ctx.fillStyle = bot.health > 45 ? "#73e08a" : "#e24b4b";
-  ctx.fillRect(0, 0, 64 * clamp(bot.health, 0, 100) / 100, 8);
+  ctx.fillRect(0, 0, 64 * clamp(bot.health, 0, 100) / 100, 5);
+  if (bot.armor > 0) {
+    ctx.fillStyle = "#67a7ff";
+    ctx.fillRect(0, 6, 64 * clamp(bot.armor, 0, HELMET_ARMOR) / HELMET_ARMOR, 2);
+  }
+  if (bot.vest) {
+    ctx.fillStyle = "#e0b15a";
+    ctx.fillRect(0, 5, 64, 1);
+  }
   bot.mesh.userData.hpTex.needsUpdate = true;
 }
 
@@ -1240,6 +1248,8 @@ export class Game {
     this.burstGap = 0;
     this.burstDir = null;
     this.burstSniper = false;
+    this.nades = [];
+    this.flashTime = 0;
     this.scene = null;
     this.solids = [];
     this.bots = [];
@@ -1265,6 +1275,7 @@ export class Game {
     this.crosshair = document.getElementById("crosshair");
     this.hitmarker = document.getElementById("hitmarker");
     this.hurtEl = document.getElementById("hurt");
+    this.flashEl = document.getElementById("flash-bang");
     this.scopeEl = document.getElementById("scope");
     this.bannerEl = document.getElementById("banner");
     this.hotbarEl = document.getElementById("hotbar");
@@ -1387,6 +1398,8 @@ export class Game {
     this.cash = START_CASH;
     this.buyHelmet = false;
     this.buyVest = false;
+    this.nades = [];
+    this.flashTime = 0;
     this.weaponIndex = weapons.findIndex((weapon) => weapon.id === this.primaryId);
     this.shotCooldown = 0;
     this.reloadTimer = 0;
@@ -1468,6 +1481,8 @@ export class Game {
       health: 100,
       armor: 0,
       vest: false,
+      frags: 1,
+      flashes: 1,
       grace: 1.8,
       recoil: 0,
       bloom: 0,
@@ -1521,7 +1536,9 @@ export class Game {
       botRoster(rank).forEach((loadout, i) => {
         const spot = map.botSpawns[i % map.botSpawns.length];
         const jitter = i >= map.botSpawns.length ? 1.4 : 0;
-        this.bots.push(this.makeBot(loadout, spot[0] + jitter, spot[1], i));
+        const bot = this.makeBot(loadout, spot[0] + jitter, spot[1], i);
+        this.rollBotGear(bot);
+        this.bots.push(bot);
       });
     }
 
@@ -1841,6 +1858,13 @@ export class Game {
     return "First to 12";
   }
 
+  rollBotGear(bot) {
+    bot.armor = Math.random() < 0.5 ? HELMET_ARMOR : 0;
+    bot.vest = Math.random() < 0.5;
+    bot.blind = 0;
+    paintHealth(bot);
+  }
+
   makeBot(loadout, x, z, index) {
     const mesh = createFighter("t", loadout.weapon);
     mesh.position.set(x, 0, z);
@@ -1852,6 +1876,9 @@ export class Game {
       z,
       yaw: 0,
       health: 100,
+      armor: 0,
+      vest: false,
+      blind: 0,
       alive: true,
       cooldown: 0.4 + index * 0.15,
       reaction: 0,
@@ -1889,6 +1916,7 @@ export class Game {
     this.inspect = Math.max(0, this.inspect - dt);
     this.slash = Math.max(0, this.slash - dt);
     player.hurt = Math.max(0, player.hurt - dt);
+    this.flashTime = Math.max(0, this.flashTime - dt);
     player.recoil = Math.max(0, player.recoil - dt * (this.lmb ? 0.16 : 0.9));
     player.kick = Math.max(0, player.kick - dt * 4.8);
     player.bloom = Math.max(0, player.bloom - dt * (this.lmb ? 0.03 : 0.14));
@@ -1899,6 +1927,7 @@ export class Game {
     }
 
     if (this.choosing) {
+      this.updateNades(dt);
       this.pushNetState(dt);
       this.syncHud();
       return;
@@ -1919,6 +1948,7 @@ export class Game {
 
     this.updateMission(dt);
     for (const bot of this.bots) this.updateBot(bot, dt);
+    this.updateNades(dt);
     this.pushNetState(dt);
     this.updateEffects(dt);
     this.updateBanner(dt);
@@ -2372,6 +2402,17 @@ export class Game {
     this.bannerTime = 0.7;
   }
 
+  soak(actor, damage) {
+    let left = damage;
+    if (actor.vest) left *= 0.5;
+    if (actor.armor > 0) {
+      const blocked = Math.min(actor.armor, left);
+      actor.armor -= blocked;
+      left -= blocked;
+    }
+    return Math.max(0, left);
+  }
+
   damageBot(bot, damage, head) {
     if (bot.remote) {
       if (this.netSend) this.netSend({ t: "hurt", damage, head });
@@ -2382,6 +2423,7 @@ export class Game {
       }
       return;
     }
+    damage = this.soak(bot, damage);
     bot.health -= damage;
     paintHealth(bot);
     if (!this.confirmedHit) {
@@ -2413,12 +2455,7 @@ export class Game {
   damagePlayer(damage, bot) {
     const player = this.player;
     if (!player.alive || this.choosing) return;
-    if (player.vest) damage *= 0.5;
-    if (player.armor > 0) {
-      const blocked = Math.min(player.armor, damage);
-      player.armor -= blocked;
-      damage -= blocked;
-    }
+    damage = this.soak(player, damage);
     player.health -= damage;
     player.hurt = 0.55;
     this.audio.hurt();
@@ -2484,6 +2521,8 @@ export class Game {
       player.vest = true;
       this.buyVest = false;
     }
+    player.frags = 1;
+    player.flashes = 1;
     player.alive = true;
     player.grace = 1.3;
     player.recoil = 0;
@@ -2573,6 +2612,7 @@ export class Game {
         bot.z = spot[1];
         bot.health = 100;
         bot.alive = true;
+        if (!bot.remote) this.rollBotGear(bot);
         bot.mesh.rotation.x = 0;
         bot.mesh.position.set(bot.x, 0, bot.z);
         bot.mesh.userData.sprite.visible = true;
@@ -2586,7 +2626,8 @@ export class Game {
     const dx = player.x - bot.x;
     const dz = player.z - bot.z;
     const dist = Math.hypot(dx, dz);
-    bot.seeing = player.alive && this.botCanSee(bot, dist);
+    bot.blind = Math.max(0, (bot.blind || 0) - dt);
+    bot.seeing = player.alive && bot.blind <= 0 && this.botCanSee(bot, dist);
     if (bot.seeing) {
       bot.investigate = { x: player.x, z: player.z };
       bot.investigateTime = 3.5;
@@ -2919,6 +2960,152 @@ export class Game {
     this.effects.push(mesh);
   }
 
+  throwNade(kind) {
+    const player = this.player;
+    if (!player?.alive || this.choosing) return;
+    const stock = kind === "flash" ? player.flashes : player.frags;
+    if (stock <= 0) {
+      this.banner = kind === "flash" ? "No flash" : "No grenade";
+      this.bannerTime = 0.6;
+      return;
+    }
+    if (kind === "flash") player.flashes -= 1;
+    else player.frags -= 1;
+    const origin = new THREE.Vector3(player.x, player.y + player.height - EYE_DROP, player.z);
+    const dir = lookDir(player.yaw, player.pitch);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 8, 8),
+      new THREE.MeshBasicMaterial({ color: kind === "flash" ? "#f4f7fb" : "#3c4a30" })
+    );
+    mesh.position.copy(origin);
+    this.scene.add(mesh);
+    this.nades.push({
+      kind: kind === "flash" ? "flash" : "frag",
+      mesh,
+      x: origin.x,
+      y: origin.y,
+      z: origin.z,
+      vx: dir.x * 15,
+      vy: dir.y * 15 + 3.2,
+      vz: dir.z * 15,
+      fuse: kind === "flash" ? 1.15 : 1.4,
+    });
+    this.banner = kind === "flash" ? "Flash" : "Grenade";
+    this.bannerTime = 0.4;
+    if (kind === "flash") this.audio.pop();
+    else this.audio.shoot("shotgun");
+  }
+
+  nadeHitsSolid(x, y, z) {
+    for (const box of this.solids) {
+      if (x > box.minx && x < box.maxx && y > box.miny && y < box.maxy && z > box.minz && z < box.maxz) return true;
+    }
+    return false;
+  }
+
+  updateNades(dt) {
+    if (!this.nades) return;
+    for (let i = this.nades.length - 1; i >= 0; i -= 1) {
+      const nade = this.nades[i];
+      nade.vy -= GRAVITY * dt;
+      const nextX = nade.x + nade.vx * dt;
+      const nextY = nade.y + nade.vy * dt;
+      const nextZ = nade.z + nade.vz * dt;
+      if (this.nadeHitsSolid(nextX, nade.y, nade.z)) nade.vx *= -0.45;
+      else nade.x = nextX;
+      if (nextY < 0.12) {
+        nade.y = 0.12;
+        nade.vy = Math.abs(nade.vy) * 0.34;
+        nade.vx *= 0.7;
+        nade.vz *= 0.7;
+      } else if (this.nadeHitsSolid(nade.x, nextY, nade.z)) nade.vy *= -0.35;
+      else nade.y = nextY;
+      if (this.nadeHitsSolid(nade.x, nade.y, nextZ)) nade.vz *= -0.45;
+      else nade.z = nextZ;
+      nade.mesh.position.set(nade.x, nade.y, nade.z);
+      nade.fuse -= dt;
+      if (nade.fuse <= 0) {
+        this.explodeNade(nade);
+        this.nades.splice(i, 1);
+      }
+    }
+  }
+
+  lineBlocked(from, to) {
+    const dir = to.clone().sub(from);
+    const dist = dir.length();
+    if (dist < 0.08) return false;
+    dir.multiplyScalar(1 / dist);
+    const wall = this.closestBlock(from, dir, dist);
+    return wall != null && wall < dist - 0.25;
+  }
+
+  explodeNade(nade) {
+    const pos = new THREE.Vector3(nade.x, nade.y, nade.z);
+    this.scene.remove(nade.mesh);
+    nade.mesh.geometry.dispose();
+    nade.mesh.material.dispose();
+    if (nade.kind === "flash") {
+      this.audio.pop();
+      this.addBurst(pos, "#ffffff", 1.15);
+      this.blindPlayer(pos);
+      for (const bot of this.bots) {
+        if (!bot.alive || bot.remote) continue;
+        const spot = new THREE.Vector3(bot.x, 1.45, bot.z);
+        const dist = pos.distanceTo(spot);
+        if (dist > 11 || this.lineBlocked(pos, spot)) continue;
+        bot.blind = Math.max(bot.blind, 2.8 * (1 - dist / 11));
+      }
+      if (this.online && this.netSend) this.netSend({ t: "flash", x: pos.x, y: pos.y, z: pos.z });
+      return;
+    }
+    this.audio.boom();
+    this.addBurst(pos, "#ff9a3c", 1.6);
+    const radius = 5.4;
+    this.confirmedHit = false;
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const spot = new THREE.Vector3(bot.x, 1.05, bot.z);
+      const dist = pos.distanceTo(spot);
+      if (dist > radius || this.lineBlocked(pos, spot)) continue;
+      this.damageBot(bot, 140 * (1 - dist / radius), false);
+    }
+    const player = this.player;
+    if (player?.alive && !this.choosing) {
+      const body = new THREE.Vector3(player.x, player.y + player.height * 0.5, player.z);
+      const dist = pos.distanceTo(body);
+      if (dist <= radius && !this.lineBlocked(pos, body)) {
+        this.damagePlayer(120 * (1 - dist / radius), { name: "Grenade" });
+      }
+    }
+  }
+
+  blindPlayer(pos) {
+    const player = this.player;
+    if (!player?.alive || this.choosing) return;
+    const eye = new THREE.Vector3(player.x, player.y + player.height - EYE_DROP, player.z);
+    const to = pos.clone().sub(eye);
+    const dist = to.length();
+    if (dist > 12 || dist < 0.15) return;
+    to.multiplyScalar(1 / dist);
+    if (lookDir(player.yaw, player.pitch).dot(to) < 0.2) return;
+    if (this.lineBlocked(eye, pos)) return;
+    const power = (1 - dist / 12) * lookDir(player.yaw, player.pitch).dot(to);
+    this.flashTime = Math.max(this.flashTime, 0.35 + power * 2.5);
+  }
+
+  addBurst(point, color, size) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(size, 12, 12),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 })
+    );
+    mesh.position.copy(point);
+    mesh.userData.life = 0.24;
+    mesh.userData.maxLife = 0.24;
+    this.scene.add(mesh);
+    this.effects.push(mesh);
+  }
+
   updateEffects(dt) {
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 70);
     for (let i = this.effects.length - 1; i >= 0; i -= 1) {
@@ -3038,6 +3225,10 @@ export class Game {
       paintHealth(bot);
       return;
     }
+    if (msg.t === "flash") {
+      this.blindPlayer(new THREE.Vector3(msg.x, msg.y, msg.z));
+      return;
+    }
     if (msg.t === "hurt") {
       this.damagePlayer(msg.damage, { name: "Player" });
       return;
@@ -3085,6 +3276,11 @@ export class Game {
     const cap = this.magCap(weapon);
     document.getElementById("mag").textContent = cap ? String(ammo.mag) : "—";
     document.getElementById("reserve").textContent = cap ? `/ ${ammo.reserve}` : "";
+    const fragCount = document.getElementById("frag-count");
+    const flashCount = document.getElementById("flash-count");
+    if (fragCount) fragCount.textContent = String(this.player.frags || 0);
+    if (flashCount) flashCount.textContent = String(this.player.flashes || 0);
+    if (this.flashEl) this.flashEl.style.opacity = String(clamp(this.flashTime / 0.9, 0, 1));
     this.bannerEl.textContent = this.bannerTime > 0 ? this.banner : "";
     const spread = weapon.baseSpread + this.player.bloom + (this.scoping ? 0 : 0.004);
     this.crosshair.style.setProperty("--gap", `${8 + spread * 1100}px`);
@@ -3167,6 +3363,8 @@ export class Game {
       const picked = this.loadoutWeapons()[Number(event.code.slice(5)) - 1];
       if (picked) this.switchTo(weapons.findIndex((weapon) => weapon.id === picked.id));
     }
+    if (event.code === "KeyG") this.throwNade("frag");
+    if (event.code === "KeyQ") this.throwNade("flash");
     if (event.code === "KeyT") {
       this.thirdPerson = !this.thirdPerson;
       if (this.options) this.options.thirdPerson = this.thirdPerson;
@@ -3292,6 +3490,7 @@ export class Game {
     this.solids = [];
     this.bots = [];
     this.effects = [];
+    this.nades = [];
     this.baseTextures = new Set();
   }
 }

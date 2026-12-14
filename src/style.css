@@ -502,6 +502,21 @@ kbd {
   opacity: 0;
 }
 
+#flash-bang {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#nade-count {
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 #scope {
   position: absolute;
   inset: 0;

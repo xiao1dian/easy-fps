@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=21" />
+    <link rel="stylesheet" href="./src/style.css?v=22" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -45,6 +45,7 @@
       </div>
       <div id="hitmarker" aria-hidden="true"></div>
       <div id="hurt" aria-hidden="true"></div>
+      <div id="flash-bang" aria-hidden="true"></div>
       <div id="scope" hidden aria-hidden="true"></div>
       <div id="banner"></div>
       <div id="bottom">
@@ -64,6 +65,7 @@
           <div id="weapon-name">Ranger</div>
           <div id="skin-name">Night Ops</div>
           <div id="ammo"><b id="mag">30</b><span id="reserve">/ 90</span></div>
+          <div id="nade-count">G <b id="frag-count">1</b> · Q <b id="flash-count">1</b></div>
         </div>
       </div>
       <div id="hotbar"></div>
@@ -164,6 +166,8 @@
         <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</li>
         <li><kbd>Mouse</kbd> look</li>
         <li><kbd>Click</kbd> shoot</li>
+        <li><kbd>G</kbd> grenade</li>
+        <li><kbd>Q</kbd> flashbang</li>
         <li><kbd>E</kbd> use the bomb or a hostage, scope, or a close knife hit</li>
         <li><kbd>R</kbd> reload</li>
         <li><kbd>1</kbd> primary <kbd>2</kbd> secondary <kbd>3</kbd> karambit</li>
@@ -209,6 +213,6 @@
     </div>
 
     <script src="./src/vendor/peerjs.min.js?v=41"></script>
-    <script type="module" src="./src/main.js?v=75"></script>
+    <script type="module" src="./src/main.js?v=77"></script>
   </body>
 </html>

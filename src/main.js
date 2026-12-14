@@ -1,11 +1,11 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=70";
-import { createAudio } from "./audio.js";
+import { Game } from "./game.js?v=71";
+import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
   const noop = () => {};
-  return { resume: noop, shoot: noop, hit: noop, hurt: noop, reload: noop, step: noop, kill: noop };
+  return { resume: noop, shoot: noop, hit: noop, hurt: noop, reload: noop, step: noop, kill: noop, boom: noop, pop: noop };
 }
 
 let audio;

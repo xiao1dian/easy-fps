@@ -97,5 +97,13 @@ export function createAudio() {
     kill() {
       burst(520, 0.09, "square", 0.08);
     },
+    boom() {
+      burst(48, 0.34, "sawtooth", 0.42, 160);
+      noiseHit(0.3, 0.5, 200);
+    },
+    pop() {
+      burst(1600, 0.04, "square", 0.14, 2200);
+      noiseHit(0.07, 0.14, 1500);
+    },
   };
 }
