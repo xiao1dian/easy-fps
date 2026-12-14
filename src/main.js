@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=71";
+import { Game } from "./game.js?v=74";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
@@ -469,6 +469,7 @@ function beginMatch(extra) {
     mission: extra.online ? "gunfight" : missionId,
     botRank: extra.online ? "medium" : botRank,
     coins,
+    name: session.name,
     thirdPerson: localStorage.getItem("easy-fps-third") === "1",
   });
   for (const msg of inbox) game.onNet(msg);

@@ -1250,6 +1250,9 @@ export class Game {
     this.burstSniper = false;
     this.nades = [];
     this.flashTime = 0;
+    this.chat = [];
+    this.chatting = false;
+    this.playerName = "you";
     this.scene = null;
     this.solids = [];
     this.bots = [];
@@ -1272,6 +1275,9 @@ export class Game {
     this.overlayPrimary = document.getElementById("overlay-primary");
     this.overlaySecondary = document.getElementById("overlay-secondary");
     this.killfeedEl = document.getElementById("killfeed");
+    this.chatLog = document.getElementById("chat-log");
+    this.chatForm = document.getElementById("chat-form");
+    this.chatInput = document.getElementById("chat-input");
     this.crosshair = document.getElementById("crosshair");
     this.hitmarker = document.getElementById("hitmarker");
     this.hurtEl = document.getElementById("hurt");
@@ -1299,6 +1305,21 @@ export class Game {
       if (this.mode === "playing" && document.pointerLockElement !== canvas) {
         canvas.requestPointerLock();
       }
+    });
+    this.chatInput.addEventListener("keydown", (event) => {
+      event.stopPropagation();
+      if (event.code === "Enter") {
+        event.preventDefault();
+        this.closeChat(true);
+      } else if (event.code === "Escape") {
+        event.preventDefault();
+        this.closeChat(false);
+      }
+    });
+    this.chatInput.addEventListener("keyup", (event) => event.stopPropagation());
+    this.chatForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.closeChat(true);
     });
     this.overlayPrimary.addEventListener("click", () => this.onPrimary());
     this.overlaySecondary.addEventListener("click", () => this.quit());
@@ -1349,6 +1370,7 @@ export class Game {
 
   onPointerLock() {
     const locked = document.pointerLockElement === this.canvas;
+    if (locked && this.chatting) this.closeChat(false);
     if (!locked) this.releaseInput();
     this.last = performance.now();
   }
@@ -1356,6 +1378,7 @@ export class Game {
   finish(win) {
     if (this.mode === "ended") return;
     this.mode = "ended";
+    if (this.chatting) this.closeChat(false);
     this.releaseInput();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     if (win) this.grantCoins(400);
@@ -1400,6 +1423,10 @@ export class Game {
     this.buyVest = false;
     this.nades = [];
     this.flashTime = 0;
+    this.chat = [];
+    this.chatting = false;
+    this.playerName = String(options.name || "you").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16) || "you";
+    if (this.chatForm) this.chatForm.hidden = true;
     this.weaponIndex = weapons.findIndex((weapon) => weapon.id === this.primaryId);
     this.shotCooldown = 0;
     this.reloadTimer = 0;
@@ -1917,6 +1944,12 @@ export class Game {
     this.slash = Math.max(0, this.slash - dt);
     player.hurt = Math.max(0, player.hurt - dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
+    if (this.chat) {
+      this.chat.forEach((line) => {
+        line.time -= dt;
+      });
+      this.chat = this.chat.filter((line) => line.time > 0);
+    }
     player.recoil = Math.max(0, player.recoil - dt * (this.lmb ? 0.16 : 0.9));
     player.kick = Math.max(0, player.kick - dt * 4.8);
     player.bloom = Math.max(0, player.bloom - dt * (this.lmb ? 0.03 : 0.14));
@@ -2496,6 +2529,7 @@ export class Game {
 
   promptLoadout() {
     this.choosing = true;
+    if (this.chatting) this.closeChat(false);
     this.releaseInput();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     if (this.onLoadout) this.onLoadout();
@@ -3133,6 +3167,55 @@ export class Game {
     this.feed.push({ text, time: 6 });
   }
 
+  openChat() {
+    if (this.chatting || this.mode !== "playing") return;
+    this.chatting = true;
+    this.releaseInput();
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    this.chatForm.hidden = false;
+    this.chatInput.value = "";
+    this.chatInput.focus();
+  }
+
+  closeChat(send) {
+    if (!this.chatting && this.chatForm.hidden) return;
+    const text = this.chatInput.value;
+    this.chatting = false;
+    this.chatForm.hidden = true;
+    this.chatInput.value = "";
+    this.chatInput.blur();
+    if (send) this.say(text);
+    if (this.mode === "playing" && !this.choosing && document.pointerLockElement !== this.canvas) {
+      this.canvas.requestPointerLock();
+    }
+  }
+
+  say(text) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!clean) return;
+    const name = this.playerName || "you";
+    this.addChat(name, clean);
+    if (this.online && this.netSend) this.netSend({ t: "chat", name, text: clean });
+  }
+
+  addChat(name, text) {
+    this.chat.push({ name, text, time: 14 });
+    if (this.chat.length > 8) this.chat.shift();
+    this.paintChat();
+  }
+
+  paintChat() {
+    if (!this.chatLog) return;
+    this.chatLog.replaceChildren();
+    for (const line of this.chat || []) {
+      const item = document.createElement("li");
+      const who = document.createElement("b");
+      who.textContent = line.name;
+      item.append(who, document.createTextNode(` ${line.text}`));
+      this.chatLog.appendChild(item);
+    }
+  }
+
   flashHitmarker(head) {
     this.hitTime = 0.08;
     this.hitmarker.classList.add("show");
@@ -3208,8 +3291,15 @@ export class Game {
   }
 
   onNet(msg) {
+    if (!msg) return;
+    if (msg.t === "chat") {
+      const name = String(msg.name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16) || "friend";
+      const text = String(msg.text || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      if (text) this.addChat(name, text);
+      return;
+    }
     const bot = this.bots.find((entry) => entry.remote);
-    if (!bot || !msg) return;
+    if (!bot) return;
     if (msg.t === "state") {
       bot.netX = msg.x;
       bot.netY = msg.y;
@@ -3293,6 +3383,7 @@ export class Game {
     [...this.hotbarEl.children].forEach((slot, index) => {
       slot.classList.toggle("on", this.loadoutWeapons()[index]?.id === heldId);
     });
+    this.paintChat();
     this.killfeedEl.replaceChildren();
     for (const entry of this.feed) {
       const item = document.createElement("li");
@@ -3354,6 +3445,15 @@ export class Game {
   }
 
   onKeyDown(event) {
+    if (this.chatting) {
+      if (event.code === "Escape") this.closeChat(false);
+      return;
+    }
+    if (event.code === "Enter" && this.mode === "playing") {
+      event.preventDefault();
+      this.openChat();
+      return;
+    }
     if (event.code === "Escape") return;
     if (this.mode !== "playing" || !this.player?.alive) return;
     if (document.pointerLockElement !== this.canvas) return;

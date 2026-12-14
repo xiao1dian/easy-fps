@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=22" />
+    <link rel="stylesheet" href="./src/style.css?v=23" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -36,6 +36,12 @@
         </div>
       </div>
       <ul id="killfeed"></ul>
+      <div id="chat">
+        <ul id="chat-log"></ul>
+        <form id="chat-form" hidden>
+          <input id="chat-input" type="text" maxlength="80" placeholder="Say something, then Enter" autocomplete="off" />
+        </form>
+      </div>
       <div id="crosshair" aria-hidden="true">
         <span class="arm up"></span>
         <span class="arm down"></span>
@@ -179,6 +185,7 @@
         <li id="aim-key" hidden><kbd>B</kbd> aim help</li>
         <li><kbd>T</kbd> third person</li>
         <li><kbd>Space</kbd> jump</li>
+        <li><kbd>Enter</kbd> chat</li>
       </ul>
       </div>
 
@@ -213,6 +220,6 @@
     </div>
 
     <script src="./src/vendor/peerjs.min.js?v=41"></script>
-    <script type="module" src="./src/main.js?v=77"></script>
+    <script type="module" src="./src/main.js?v=80"></script>
   </body>
 </html>

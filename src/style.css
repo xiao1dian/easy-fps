@@ -439,6 +439,49 @@ kbd {
   text-shadow: 0 1px 2px #000;
 }
 
+#chat {
+  position: absolute;
+  left: 18px;
+  bottom: 118px;
+  width: min(380px, 46vw);
+  pointer-events: none;
+  z-index: 4;
+}
+
+#chat-log {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+
+#chat-log li {
+  margin-bottom: 3px;
+  color: #efe8dc;
+  font-size: 14px;
+  text-shadow: 0 1px 2px #000;
+}
+
+#chat-log b {
+  color: #e7b15a;
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+#chat-form { pointer-events: auto; }
+
+#chat-form[hidden] { display: none; }
+
+#chat-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(8, 10, 14, 0.86);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 14px Sora, sans-serif;
+}
+
 #crosshair {
   position: absolute;
   left: 50%;
