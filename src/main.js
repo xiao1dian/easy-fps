@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=74";
+import { Game } from "./game.js?v=75";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
@@ -48,7 +48,7 @@ const secondaries = [
   { id: "pistol", name: "Viper-9", blurb: "Pistol" },
   { id: "revolver", name: "Revolver", blurb: "Revolver" },
 ];
-const melee = [{ id: "knife", name: "Karambit", blurb: "Melee" }];
+const melee = [{ id: "knife", name: "Knife", blurb: "Normal knife" }];
 
 const primaryList = document.getElementById("primary-list");
 const secondaryList = document.getElementById("secondary-list");
@@ -128,7 +128,7 @@ const ownedGuns = [
   { id: "smg", name: "Spectre", note: "Assault rifle" },
   { id: "pistol", name: "Viper-9", note: "Pistol" },
   { id: "revolver", name: "Revolver", note: "Revolver" },
-  { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Crystal skin of the standard knife. Only your account has it.", primary: "#e7fbff", accent: "#7d4dff" },
+  { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Rivals karambit. Only your account has it.", primary: "#e7fbff", accent: "#7d4dff" },
 ];
 
 function paintCoins() {
@@ -169,8 +169,9 @@ function renderLocker() {
     const primary = mine ? gun.primary : standard && gun.id === "knife" ? "#c5ccd4" : standard ? "#3a3f46" : skin ? skin.primary : gun.primary;
     const accent = mine ? gun.accent : standard && gun.id === "knife" ? "#2a241c" : standard ? "#6a5434" : skin ? skin.accent : gun.accent;
     const tag = mine ? `Exclusive · ${skinName}` : skinName;
-    const note = mine ? gun.note : standard && gun.id === "knife" ? "Standard knife." : standard ? "Standard sniper." : gun.note;
-    card.innerHTML = `<strong>${gun.name}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${note}</p>`;
+    const note = mine ? gun.note : standard && gun.id === "knife" ? "A normal knife." : standard ? "Standard sniper." : gun.note;
+    const title = gun.id === "knife" && !owner ? "Knife" : gun.name;
+    card.innerHTML = `<strong>${title}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${note}</p>`;
     card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${primary}, ${accent})`;
     if (!lockedLook) {
       const row = document.createElement("div");
@@ -247,6 +248,17 @@ function addChoices(containers, items, pick) {
       button.innerHTML = `<strong>${item.name}</strong><span>${item.blurb}</span>`;
       button.addEventListener("click", () => pick(item.id));
       container.appendChild(button);
+    });
+  });
+}
+
+function paintMeleeLabel() {
+  const owner = isOwner();
+  const name = owner ? "Karambit" : "Knife";
+  const blurb = owner ? "Rivals claw" : "Normal knife";
+  [meleeList, roundMelee].forEach((list) => {
+    list.querySelectorAll("button").forEach((button) => {
+      button.innerHTML = `<strong>${name}</strong><span>${blurb}</span>`;
     });
   });
 }
@@ -387,6 +399,7 @@ function enterGame() {
   const owner = isOwner();
   who.textContent = `Signed in as ${session.name}`;
   renderLocker();
+  paintMeleeLabel();
   aimRow.hidden = !owner;
   aimKey.hidden = !owner;
   burstRow.hidden = !owner;

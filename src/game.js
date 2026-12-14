@@ -473,21 +473,53 @@ function createViewModel(weaponId, skin, exclusive) {
     reloadHand.add(rightHand);
   }
 
-  if (weaponId === "knife") {
-    const crystalSkin = Boolean(exclusive);
-    const crystal = crystalSkin ? crystalMaterial() : makeMaterial("#c5ccd4", 0.62, 0.32);
-    const ice = crystalSkin ? crystalMaterial() : makeMaterial("#8d8680", 0.35, 0.5);
-    if (crystalSkin) {
-      ice.color.set("#e7fbff");
-      ice.emissive.set("#b7e6ff");
-    }
-    const matter = crystalSkin ? darkMatterMaterial() : makeMaterial("#2a241c", 0.2, 0.7);
+  if (weaponId === "knife" && !exclusive) {
+    const steel = makeMaterial("#c5ccd4", 0.55, 0.28);
+    const edgeMat = makeMaterial("#f4f7fb", 0.9, 0.12);
+    const handleMat = makeMaterial("#2a241c", 0.25, 0.72);
+    const wrapMat = makeMaterial("#4a4034", 0.35, 0.62);
     const knife = new THREE.Group();
-    const edgeSteel = crystalSkin ? makeMaterial("#f3f7fb", 0.95, 0.08) : makeMaterial("#eef3f8", 0.88, 0.16);
-    if (crystalSkin) {
-      edgeSteel.emissive = new THREE.Color("#d7f4ff");
-      edgeSteel.emissiveIntensity = 0.45;
-    }
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.026, 0.32), steel);
+    blade.position.set(0, 0.012, -0.2);
+    knife.add(blade);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.008, 0.3), edgeMat);
+    edge.position.set(0.006, -0.006, -0.19);
+    knife.add(edge);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.05, 4), steel);
+    tip.rotation.x = -Math.PI / 2;
+    tip.position.set(0, 0.012, -0.38);
+    knife.add(tip);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.012, 0.016), steel);
+    guard.position.set(0, 0, -0.03);
+    knife.add(guard);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.1), handleMat);
+    handle.position.set(0, -0.002, 0.04);
+    knife.add(handle);
+    const wrap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.062), wrapMat);
+    wrap.position.set(0, -0.002, 0.038);
+    knife.add(wrap);
+    const pommel = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.016), steel);
+    pommel.position.set(0, -0.002, 0.1);
+    knife.add(pommel);
+    knife.position.set(0.12, -0.08, -0.28);
+    knife.rotation.set(0.4, 0.2, -0.7);
+    knife.userData.rest = knife.position.clone();
+    knife.userData.restX = knife.rotation.x;
+    knife.userData.restY = knife.rotation.y;
+    knife.userData.restRot = knife.rotation.z;
+    knife.userData.karambit = false;
+    group.add(knife);
+    group.userData.blade = knife;
+  } else if (weaponId === "knife") {
+    const crystal = crystalMaterial();
+    const ice = crystalMaterial();
+    ice.color.set("#e7fbff");
+    ice.emissive.set("#b7e6ff");
+    const matter = darkMatterMaterial();
+    const knife = new THREE.Group();
+    const edgeSteel = makeMaterial("#f3f7fb", 0.95, 0.08);
+    edgeSteel.emissive = new THREE.Color("#d7f4ff");
+    edgeSteel.emissiveIntensity = 0.45;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0075, 12, 28), ice);
     knife.add(ring);
     const ringCore = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0035, 8, 24), matter);
@@ -540,10 +572,13 @@ function createViewModel(weaponId, skin, exclusive) {
     knife.rotation.z = 2.35;
     knife.scale.setScalar(1.75);
     knife.userData.rest = knife.position.clone();
+    knife.userData.restX = 0;
+    knife.userData.restY = 0;
     knife.userData.restRot = 2.35;
+    knife.userData.karambit = true;
     group.add(knife);
     group.userData.blade = knife;
-    if (crystalSkin) addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
+    addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
   } else if (weaponId === "pistol") {
     addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
@@ -1155,12 +1190,26 @@ function createFighter(team, weaponId, flashy, variant) {
 
 function addHeldGun(weaponId, crystal) {
   const gun = new THREE.Group();
-  if (weaponId === "knife") {
-    const mat = crystal ? crystalMaterial() : makeMaterial("#c5ccd4", 0.62, 0.32);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.18, 0.03), mat);
-    blade.rotation.x = -1.05;
-    blade.position.set(0, -0.02, 0.14);
+  if (weaponId === "knife" && crystal) {
+    const ice = crystalMaterial();
+    ice.color.set("#e7fbff");
+    ice.emissive.set("#b7e6ff");
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.006, 8, 16), ice);
+    ring.position.set(0, 0.02, 0.02);
+    gun.add(ring);
+    const claw = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.007, 6, 18, Math.PI * 0.9), ice);
+    claw.rotation.y = Math.PI / 2;
+    claw.position.set(0, 0.01, 0.12);
+    gun.add(claw);
+  } else if (weaponId === "knife") {
+    const steel = makeMaterial("#c5ccd4", 0.55, 0.28);
+    const handleMat = makeMaterial("#2a241c", 0.25, 0.72);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.02, 0.2), steel);
+    blade.position.set(0, 0.02, 0.16);
     gun.add(blade);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.07), handleMat);
+    handle.position.set(0, 0.01, 0.02);
+    gun.add(handle);
   } else if (weaponId === "sniper" && crystal) {
     const ice = crystalMaterial();
     ice.color.set("#e7fbff");
@@ -2124,21 +2173,27 @@ export class Game {
     const blade = this.viewModels[this.weaponIndex].userData.blade;
     if (blade && weapon.id === "knife") {
       const rest = blade.userData.rest;
+      const rx = blade.userData.restX || 0;
+      const ry = blade.userData.restY || 0;
+      const rz = blade.userData.restRot || 0;
       if (this.inspect > 0) {
         const t = 1 - this.inspect / this.inspectDur;
         const show = Math.sin(Math.min(1, t) * Math.PI);
         const smooth = t * t * (3 - 2 * t);
-        blade.rotation.z = blade.userData.restRot + smooth * Math.PI * 4;
-        blade.rotation.y = show * 0.7;
-        blade.position.set(rest.x - show * 0.06, rest.y + show * 0.12, rest.z + show * 0.04);
+        if (blade.userData.karambit) {
+          blade.rotation.set(rx, ry + show * 0.7, rz + smooth * Math.PI * 4);
+          blade.position.set(rest.x - show * 0.06, rest.y + show * 0.12, rest.z + show * 0.04);
+        } else {
+          blade.rotation.set(rx + smooth * Math.PI * 2, ry + show * 0.35, rz);
+          blade.position.set(rest.x, rest.y + show * 0.05, rest.z + show * 0.04);
+        }
       } else if (this.slash > 0) {
         const u = 1 - this.slash / 0.34;
         const swing = Math.sin(u * Math.PI);
-        blade.rotation.z = blade.userData.restRot + swing * 2.1;
-        blade.rotation.y = 0;
-        blade.position.set(rest.x, rest.y + swing * 0.03, rest.z - swing * 0.04);
+        blade.rotation.set(rx, ry, rz + swing * (blade.userData.karambit ? 2.1 : 1.3));
+        blade.position.set(rest.x, rest.y + swing * 0.03, rest.z - swing * 0.05);
       } else {
-        blade.rotation.set(0, 0, blade.userData.restRot);
+        blade.rotation.set(rx, ry, rz);
         blade.position.copy(rest);
       }
     }
@@ -2516,7 +2571,7 @@ export class Game {
 
   paintHotbar() {
     this.hotbarEl.innerHTML = this.loadoutWeapons()
-      .map((weapon, index) => `<span><b>${index + 1}</b>${weapon.name}</span>`)
+      .map((weapon, index) => `<span><b>${index + 1}</b>${this.weaponLabel(weapon)}</span>`)
       .join("");
   }
 
@@ -2937,7 +2992,7 @@ export class Game {
     this.viewModels.forEach((model, modelIndex) => {
       model.visible = modelIndex === index;
     });
-    this.banner = weapons[index].name;
+    this.banner = this.weaponLabel(weapons[index]);
     this.bannerTime = 0.8;
     if (this.playerMesh) setFighterWeapon(this.playerMesh, weapons[index].id, this.crystal);
     this.netAcc = 1;
@@ -3340,6 +3395,11 @@ export class Game {
     return skinById(this.weaponSkins[weaponId]);
   }
 
+  weaponLabel(weapon) {
+    if (weapon.id === "knife") return this.crystal ? "Karambit" : "Knife";
+    return weapon.name;
+  }
+
   skinLabel(weaponId) {
     if (weaponId === "sniper") return this.crystal ? "Dark Matter" : "Field";
     if (weaponId === "knife") return this.crystal ? "Crystal" : "Steel";
@@ -3361,7 +3421,7 @@ export class Game {
     document.getElementById("armor-num").textContent = String(Math.ceil(this.player.armor));
     document.getElementById("hp-fill").style.width = `${clamp(this.player.health, 0, 100)}%`;
     document.getElementById("armor-fill").style.width = `${clamp(this.player.armor, 0, 100)}%`;
-    document.getElementById("weapon-name").textContent = weapon.name;
+    document.getElementById("weapon-name").textContent = this.weaponLabel(weapon);
     document.getElementById("skin-name").textContent = this.skinLabel(weapon.id);
     const cap = this.magCap(weapon);
     document.getElementById("mag").textContent = cap ? String(ammo.mag) : "—";
@@ -3515,7 +3575,7 @@ export class Game {
     if (event.code === "KeyV" && heldId === "knife" && this.inspect <= 0) {
       this.inspect = 2.2;
       this.inspectDur = 2.2;
-      this.banner = "Karambit";
+      this.banner = this.crystal ? "Karambit" : "Knife";
       this.bannerTime = 1;
     }
     if (event.code === "KeyE") {
