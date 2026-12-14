@@ -15,15 +15,10 @@ const JUMP = 6.9;
 const RUN = 5.7;
 const WIN_SCORE = 12;
 
-const LOADOUTS = [
-  { name: "Viper", style: "rifle", weapon: "rifle" },
-  { name: "Nova", style: "rush", weapon: "smg" },
-  { name: "Brick", style: "close", weapon: "shotgun" },
-  { name: "Echo", style: "hold", weapon: "sniper" },
-  { name: "Shade", style: "rifle", weapon: "rifle" },
-  { name: "Rook", style: "pistol", weapon: "pistol" },
-  { name: "Jinx", style: "rush", weapon: "smg" },
-  { name: "Bolt", style: "hold", weapon: "sniper" },
+const BOT_ROSTER = [
+  { name: "Medium", style: "rifle", weapon: "rifle", rank: "medium" },
+  { name: "Medium", style: "rifle", weapon: "rifle", rank: "medium" },
+  { name: "Hard", style: "hold", weapon: "sniper", rank: "hard" },
 ];
 
 function clamp(value, min, max) {
@@ -1480,11 +1475,10 @@ export class Game {
     const foeLabel = document.getElementById("foe-label");
     if (foeLabel) foeLabel.textContent = this.online ? "friend" : "bots";
 
-    const count = 1;
     this.bots = [];
     if (this.online) {
       const spot = guest ? map.playerSpawns[0] : map.botSpawns[0];
-      const remote = this.makeBot({ name: "Player", style: "rifle", weapon: "rifle" }, spot[0], spot[1], 0);
+      const remote = this.makeBot({ name: "Player", style: "rifle", weapon: "rifle", rank: "medium" }, spot[0], spot[1], 0);
       remote.remote = true;
       remote.netX = remote.x;
       remote.netY = 0;
@@ -1494,11 +1488,11 @@ export class Game {
       remote.netAlive = true;
       this.bots.push(remote);
     } else {
-      for (let i = 0; i < count; i += 1) {
+      BOT_ROSTER.forEach((loadout, i) => {
         const spot = map.botSpawns[i % map.botSpawns.length];
         const jitter = i >= map.botSpawns.length ? 1.4 : 0;
-        this.bots.push(this.makeBot(LOADOUTS[i], spot[0] + jitter, spot[1], i));
-      }
+        this.bots.push(this.makeBot(loadout, spot[0] + jitter, spot[1], i));
+      });
     }
 
     this.mission = options.mission === "bomb" || options.mission === "hostage" ? options.mission : "gunfight";
@@ -2469,7 +2463,7 @@ export class Game {
       bot.investigateTime = 3.5;
       bot.reaction = Math.max(0, bot.reaction - dt);
     } else {
-      bot.reaction = 0.28 + Math.random() * 0.2;
+      bot.reaction = bot.rank === "hard" ? 0.08 : 0.36;
       bot.investigateTime = Math.max(0, bot.investigateTime - dt);
     }
 
@@ -2519,7 +2513,8 @@ export class Game {
     }
 
     const wantYaw = Math.atan2(-(aimX - bot.x), -(aimZ - bot.z));
-    bot.yaw += clamp(angleDiff(bot.yaw, wantYaw), -dt * 4.5, dt * 4.5);
+    const turn = bot.rank === "hard" ? 8.5 : 4.2;
+    bot.yaw += clamp(angleDiff(bot.yaw, wantYaw), -dt * turn, dt * turn);
 
     const mx = tx - bot.x;
     const mz = tz - bot.z;
@@ -2559,21 +2554,23 @@ export class Game {
       }
     }
 
+    const hard = bot.rank === "hard";
     if (bot.seeing && bot.reaction <= 0 && bot.cooldown <= 0 && player.alive && player.grace <= 0 && dist < weapon.range) {
-      const dy = player.y + player.height * 0.58 - 1.5;
+      const aimY = hard ? player.height - 0.12 : player.height * 0.55;
+      const dy = player.y + aimY - 1.5;
       const pitch = Math.atan2(dy, Math.max(0.2, dist));
       const aimError = Math.abs(angleDiff(bot.yaw, wantYaw));
-      if (aimError < 0.22) {
-        let spread = (bot.style === "hold" ? 0.012 : 0.028) + dist * 0.0016;
-        if (Math.hypot(player.vx, player.vz) > 3) spread += 0.02;
+      if (aimError < (hard ? 0.14 : 0.24)) {
+        let spread = hard ? 0.004 : 0.02 + dist * 0.0011;
+        if (Math.hypot(player.vx, player.vz) > 3) spread += hard ? 0.004 : 0.016;
         const origin = new THREE.Vector3(bot.x, 1.5, bot.z);
         const pellets = weapon.id === "shotgun" ? 6 : 1;
         for (let p = 0; p < pellets; p += 1) {
           const dir = this.spreadDir(bot.yaw, pitch, spread);
-          this.shootRay(origin, dir, weapon, bot, 0.4, false);
+          this.shootRay(origin, dir, weapon, bot, hard ? 0.55 : 0.4, false);
         }
         this.audio.shoot(weapon.id);
-        bot.cooldown = weapon.cooldown * (bot.style === "rifle" ? 1.15 : 1.45);
+        bot.cooldown = weapon.cooldown * (hard ? 1.05 : bot.style === "rifle" ? 1.15 : 1.45);
         bot.burst += 1;
         if (bot.style === "rifle" && bot.burst >= 4) {
           bot.cooldown = 0.75;
@@ -2591,7 +2588,7 @@ export class Game {
   }
 
   botCanSee(bot, dist) {
-    if (dist > 34) return false;
+    if (dist > (bot.rank === "hard" ? 64 : 32)) return false;
     const eye = new THREE.Vector3(bot.x, 1.5, bot.z);
     const target = new THREE.Vector3(this.player.x, this.player.y + this.player.height * 0.65, this.player.z);
     const to = target.sub(eye);
