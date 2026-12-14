@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=43";
+import { Game } from "./game.js?v=45";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -128,7 +128,7 @@ const ownedGuns = [
   { id: "smg", name: "Spectre", note: "Assault rifle" },
   { id: "pistol", name: "Viper-9", note: "Pistol" },
   { id: "revolver", name: "Revolver", note: "Revolver" },
-  { id: "knife", name: "Karambit", skinName: "Crystal", note: "Your knife.", primary: "#e7fbff", accent: "#7d4dff" },
+  { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Crystal skin of the standard knife. Only your account has it.", primary: "#e7fbff", accent: "#7d4dff" },
 ];
 
 function paintCoins() {
@@ -148,16 +148,20 @@ function skinsFor(gunId) {
 function renderLocker() {
   paintCoins();
   inventoryEl.innerHTML = "";
+  const owner = isOwner();
   ownedGuns.forEach((gun) => {
-    const lockedLook = gun.exclusive || gun.id === "knife";
+    const mine = owner && gun.exclusive;
+    const standard = gun.exclusive && !owner;
+    const lockedLook = mine || standard || gun.id === "knife" || gun.id === "sniper";
     const skin = lockedLook ? null : skinById(weaponSkins[gun.id]);
     const card = document.createElement("article");
-    card.className = gun.exclusive ? "inv-card exclusive" : "inv-card";
-    const skinName = skin ? skin.name : gun.skinName;
-    const primary = skin ? skin.primary : gun.primary;
-    const accent = skin ? skin.accent : gun.accent;
-    const tag = gun.exclusive ? `Exclusive · ${skinName}` : skinName;
-    card.innerHTML = `<strong>${gun.name}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${gun.note}</p>`;
+    card.className = mine ? "inv-card exclusive" : "inv-card";
+    const skinName = mine ? gun.skinName : standard && gun.id === "knife" ? "Steel" : standard ? "Field" : skin ? skin.name : gun.skinName;
+    const primary = mine ? gun.primary : standard && gun.id === "knife" ? "#c5ccd4" : standard ? "#3a3f46" : skin ? skin.primary : gun.primary;
+    const accent = mine ? gun.accent : standard && gun.id === "knife" ? "#2a241c" : standard ? "#6a5434" : skin ? skin.accent : gun.accent;
+    const tag = mine ? `Exclusive · ${skinName}` : skinName;
+    const note = mine ? gun.note : standard && gun.id === "knife" ? "Standard knife." : standard ? "Standard sniper." : gun.note;
+    card.innerHTML = `<strong>${gun.name}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${note}</p>`;
     card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${primary}, ${accent})`;
     if (!lockedLook) {
       const row = document.createElement("div");
@@ -213,8 +217,6 @@ function renderLocker() {
     shop.appendChild(card);
   });
 }
-
-renderLocker();
 
 document.querySelectorAll(".menu-tabs button").forEach((button) => {
   button.addEventListener("click", () => {
@@ -344,6 +346,7 @@ function enterGame() {
   menu.hidden = false;
   const owner = isOwner();
   who.textContent = `Signed in as ${session.name}`;
+  renderLocker();
   aimRow.hidden = !owner;
   aimKey.hidden = !owner;
   if (!owner) aimHelp.checked = false;
@@ -412,6 +415,7 @@ function beginMatch(extra) {
     weaponSkins,
     aimbot: isOwner() && aimHelp.checked,
     ownerAim: isOwner(),
+    crystal: isOwner(),
     loadout: { primary: primaryId, secondary: secondaryId },
     online: extra.online || false,
     spawn: extra.spawn || "host",

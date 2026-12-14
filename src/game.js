@@ -422,7 +422,7 @@ function poseSniperReload(group, progress, time) {
   return show;
 }
 
-function createViewModel(weaponId, skin) {
+function createViewModel(weaponId, skin, exclusive) {
   const group = new THREE.Group();
   const primary = makeMaterial(skin.primary, skin.metal, 0.38);
   const accent = makeMaterial(skin.accent, 0.45, 0.42);
@@ -434,15 +434,20 @@ function createViewModel(weaponId, skin) {
   const reloadHand = weaponId === "knife" ? null : addBox(group, 0.08, 0.07, 0.22, sleeve, 0.13, -0.1, 0.2);
 
   if (weaponId === "knife") {
-    const crystal = crystalMaterial();
-    const ice = crystalMaterial();
-    ice.color.set("#e7fbff");
-    ice.emissive.set("#b7e6ff");
-    const matter = darkMatterMaterial();
+    const crystalSkin = Boolean(exclusive);
+    const crystal = crystalSkin ? crystalMaterial() : makeMaterial("#c5ccd4", 0.62, 0.32);
+    const ice = crystalSkin ? crystalMaterial() : makeMaterial("#8d8680", 0.35, 0.5);
+    if (crystalSkin) {
+      ice.color.set("#e7fbff");
+      ice.emissive.set("#b7e6ff");
+    }
+    const matter = crystalSkin ? darkMatterMaterial() : makeMaterial("#2a241c", 0.2, 0.7);
     const knife = new THREE.Group();
-    const edgeSteel = makeMaterial("#f3f7fb", 0.95, 0.08);
-    edgeSteel.emissive = new THREE.Color("#d7f4ff");
-    edgeSteel.emissiveIntensity = 0.45;
+    const edgeSteel = crystalSkin ? makeMaterial("#f3f7fb", 0.95, 0.08) : makeMaterial("#eef3f8", 0.88, 0.16);
+    if (crystalSkin) {
+      edgeSteel.emissive = new THREE.Color("#d7f4ff");
+      edgeSteel.emissiveIntensity = 0.45;
+    }
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0075, 12, 28), ice);
     knife.add(ring);
     const ringCore = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0035, 8, 24), matter);
@@ -498,7 +503,7 @@ function createViewModel(weaponId, skin) {
     knife.userData.restRot = 2.35;
     group.add(knife);
     group.userData.blade = knife;
-    addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
+    if (crystalSkin) addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
   } else if (weaponId === "pistol") {
     addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
@@ -526,6 +531,15 @@ function createViewModel(weaponId, skin) {
     addBox(group, 0.07, 0.06, 0.1, accent, 0.03, -0.01, -0.02);
     const mag = addBox(group, 0.04, 0.1, 0.05, dark, 0.03, -0.08, 0.08);
     attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.1, 0.14, 0.04), new THREE.Vector3(0.04, -0.05, 0.07));
+  } else if (weaponId === "sniper" && !exclusive) {
+    addBarrel(group, 0.016, 0.72, dark, 0.02, 0.03, -0.3);
+    addBox(group, 0.055, 0.07, 0.32, primary, 0.02, 0.01, 0.08);
+    addBox(group, 0.04, 0.045, 0.24, accent, 0.02, 0.075, -0.04);
+    addBox(group, 0.028, 0.11, 0.05, dark, 0.02, -0.07, 0.08);
+    addBox(group, 0.04, 0.055, 0.24, primary, 0.02, 0.01, 0.3);
+    const mag = addBox(group, 0.035, 0.1, 0.05, accent, 0.02, -0.06, -0.16);
+    attachReload(group, [mag], reloadHand, new THREE.Vector3(-0.1, 0.14, 0.04), new THREE.Vector3(0.04, -0.05, 0.07));
+    addBox(group, 0.012, 0.04, 0.012, steel, 0.02, 0.055, -0.64);
   } else if (weaponId === "sniper") {
     const matter = darkMatterMaterial();
     const crystal = crystalMaterial();
@@ -1053,6 +1067,7 @@ export class Game {
     const skin = skinById(options.skinId);
     this.map = map;
     this.skin = skin;
+    this.crystal = Boolean(options.crystal);
     this.weaponSkins = options.weaponSkins || {};
     this.youScore = 0;
     this.botScore = 0;
@@ -1162,7 +1177,7 @@ export class Game {
     this.viewRoot.position.set(0.16, -0.1, -0.48);
     this.viewRoot.scale.setScalar(1.2);
     this.viewModels = weapons.map((weapon) => {
-      const model = createViewModel(weapon.id, this.paintFor(weapon.id));
+      const model = createViewModel(weapon.id, this.paintFor(weapon.id), this.crystal);
       model.visible = weapon.id === this.primaryId;
       this.viewRoot.add(model);
       return model;
@@ -2578,8 +2593,8 @@ export class Game {
   }
 
   skinLabel(weaponId) {
-    if (weaponId === "sniper") return "Dark Matter";
-    if (weaponId === "knife") return "Crystal";
+    if (weaponId === "sniper") return this.crystal ? "Dark Matter" : "Field";
+    if (weaponId === "knife") return this.crystal ? "Crystal" : "Steel";
     return this.paintFor(weaponId).name;
   }
 
