@@ -2080,8 +2080,10 @@ export class Game {
 
     const origin = new THREE.Vector3(player.x, player.y + player.height - EYE_DROP, player.z);
     const pellets = weapon.pellets || 1;
+    const sliding = player.slide > 0;
     for (let i = 0; i < pellets; i += 1) {
-      const dir = this.spreadDir(player.yaw, player.pitch + aimedRecoil, spread);
+      let dir = this.spreadDir(player.yaw, player.pitch + aimedRecoil, spread);
+      if (sliding && weapon.id !== "knife") dir = this.correctSlideShot(origin, dir);
       this.shootRay(origin, dir, weapon, null, 1, true);
     }
     for (const bot of this.bots) {
@@ -2113,6 +2115,32 @@ export class Game {
       bestDist = dist;
     }
     if (best) this.damageBot(best, weapon.damage, false);
+  }
+
+  headPoint(actor) {
+    const height = actor.height || STAND_H;
+    return new THREE.Vector3(actor.x, actor.y + height - 0.12, actor.z);
+  }
+
+  correctSlideShot(origin, dir) {
+    let best = null;
+    let bestDist = 1e9;
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const head = this.headPoint(bot);
+      const to = head.clone().sub(origin);
+      const dist = to.length();
+      if (dist < 0.3 || dist > 80) continue;
+      to.multiplyScalar(1 / dist);
+      if (dir.dot(to) < 0.2) continue;
+      const wall = this.closestBlock(origin, to, dist);
+      if (wall != null && wall < dist - 0.15) continue;
+      if (dist < bestDist) {
+        best = to;
+        bestDist = dist;
+      }
+    }
+    return best || dir;
   }
 
   spreadDir(yaw, pitch, spread) {
@@ -2536,15 +2564,13 @@ export class Game {
   }
 
   rayActor(origin, dir, actor, extra = 0) {
-    const x = actor.x;
-    const z = actor.z;
     const feet = actor.y;
     const height = actor.height || STAND_H;
-    const headY = feet + height - 0.16;
-    const head = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, x, headY, z, 0.18 + extra * 0.6);
+    const headPos = this.headPoint(actor);
+    const head = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, headPos.x, headPos.y, headPos.z, 0.16 + extra * 0.4);
     const body = rayCapsule(
       origin.x, origin.y, origin.z, dir.x, dir.y, dir.z,
-      x, z, feet + 0.15, feet + height - 0.32, 0.3 + extra
+      actor.x, actor.z, feet + 0.2, feet + height - 0.5, 0.28 + extra
     );
     if (head == null && body == null) return null;
     if (head != null && (body == null || head <= body)) return { dist: head, head: true };
@@ -2769,7 +2795,7 @@ export class Game {
     const dx = best.x - player.x;
     const dz = best.z - player.z;
     const eye = player.y + player.height - EYE_DROP;
-    const targetY = best.y + (best.height || STAND_H) * 0.62;
+    const targetY = best.y + (best.height || STAND_H) - 0.12;
     player.yaw = Math.atan2(-dx, -dz);
     player.pitch = clamp(Math.atan2(targetY - eye, bestDist), -1.15, 1.15);
   }
