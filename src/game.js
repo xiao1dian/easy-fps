@@ -1104,17 +1104,6 @@ function createFighter(team, weaponId, flashy, variant) {
     group.add(shades);
   }
 
-  if (weaponId && weaponId !== "none" && team !== "hostage") {
-    const paint = weaponId === "sniper" ? "#1c1e22" : weaponSkins[Math.floor(Math.random() * weaponSkins.length)].primary;
-    const gunMat = makeMaterial(paint, 0.45, 0.4);
-    const gun = new THREE.Group();
-    const length = weaponId === "sniper" ? 0.78 : weaponId === "shotgun" ? 0.5 : 0.42;
-    addBox(gun, 0.05, 0.05, length, gunMat, 0, 0, -length * 0.25);
-    addBox(gun, 0.04, 0.09, 0.1, gunMat, 0, -0.06, 0.02);
-    gun.position.set(0.02, -0.46, 0.08);
-    armR.add(gun);
-  }
-
   const handsUp = team === "hostage";
   if (handsUp) {
     armL.rotation.z = 2.2;
@@ -1137,8 +1126,59 @@ function createFighter(team, weaponId, flashy, variant) {
     group.add(sprite);
   }
 
-  group.userData = { legL, legR, shinL, shinR, armL, armR, handsUp, hpCanvas, hpTex, sprite, head, cape, kit: kit.name };
+  group.userData = {
+    legL, legR, shinL, shinR, armL, armR, handsUp, hpCanvas, hpTex, sprite, head, cape,
+    kit: kit.name,
+    team,
+    showy: Boolean(flashy),
+    variant: Number.isInteger(variant) ? variant : 0,
+    weaponId: weaponId || "none",
+  };
+  if (weaponId && weaponId !== "none" && team !== "hostage") setFighterWeapon(group, weaponId, Boolean(flashy));
   return group;
+}
+
+function addHeldGun(weaponId, crystal) {
+  const gun = new THREE.Group();
+  if (weaponId === "knife") {
+    const mat = crystal ? crystalMaterial() : makeMaterial("#c5ccd4", 0.62, 0.32);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.18, 0.03), mat);
+    blade.rotation.x = -1.05;
+    blade.position.set(0, -0.02, 0.14);
+    gun.add(blade);
+  } else if (weaponId === "sniper" && crystal) {
+    const ice = crystalMaterial();
+    ice.color.set("#e7fbff");
+    ice.emissive.set("#9a7dff");
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.7, 6), ice);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.03, 0.3);
+    gun.add(barrel);
+    [0.05, 0.2, 0.36].forEach((z) => {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 6, 14), ice);
+      band.position.set(0, 0.03, z);
+      gun.add(band);
+    });
+  } else {
+    const colors = { pistol: "#2a3138", revolver: "#6a5434", smg: "#3a4654", rifle: "#1c2836", shotgun: "#4a4034", sniper: "#14181c" };
+    const lengths = { pistol: 0.28, revolver: 0.34, smg: 0.42, rifle: 0.55, shotgun: 0.5, sniper: 0.72 };
+    const mat = makeMaterial(colors[weaponId] || "#1c1e22", 0.4, 0.45);
+    const length = lengths[weaponId] || 0.42;
+    addBox(gun, weaponId === "shotgun" ? 0.07 : 0.046, 0.048, length, mat, 0, 0.03, length * 0.34);
+    addBox(gun, 0.04, 0.08, 0.08, mat, 0, -0.04, 0.04);
+  }
+  gun.position.set(0.04, -0.4, 0.14);
+  return gun;
+}
+
+function setFighterWeapon(mesh, weaponId, crystal) {
+  const arm = mesh?.userData?.armR;
+  if (!arm) return;
+  if (mesh.userData.heldGun) arm.remove(mesh.userData.heldGun);
+  const gun = addHeldGun(weaponId, crystal);
+  arm.add(gun);
+  mesh.userData.heldGun = gun;
+  mesh.userData.weaponId = weaponId;
 }
 
 function poseFighter(mesh, phase, moving) {
@@ -1465,7 +1505,8 @@ export class Game {
     this.purse = options.coins || 0;
     this.matchCoins = 0;
     this.thirdPerson = Boolean(options.thirdPerson);
-    this.playerMesh = createFighter("ct", this.primaryId, this.crystal);
+    this.lookVariant = this.crystal ? 0 : Math.floor(Math.random() * SEAL_KITS.length);
+    this.playerMesh = createFighter("ct", this.primaryId, this.crystal, this.lookVariant);
     if (this.playerMesh.userData.sprite) this.playerMesh.userData.sprite.visible = false;
     this.playerMesh.visible = false;
     this.scene.add(this.playerMesh);
@@ -2691,6 +2732,8 @@ export class Game {
     });
     this.banner = weapons[index].name;
     this.bannerTime = 0.8;
+    if (this.playerMesh) setFighterWeapon(this.playerMesh, weapons[index].id, this.crystal);
+    this.netAcc = 1;
   }
 
   addSniperTrail(start, end) {
@@ -2815,7 +2858,34 @@ export class Game {
       h: player.height,
       alive: player.alive,
       health: player.health,
+      w: weapons[this.weaponIndex].id,
+      showy: this.crystal ? 1 : 0,
+      v: this.lookVariant || 0,
     });
+  }
+
+  applyRemoteLook(bot) {
+    const weaponId = bot.netWeapon || "rifle";
+    const showy = Boolean(bot.netShowy);
+    const variant = Number.isInteger(bot.netVariant) ? bot.netVariant : 0;
+    const mesh = bot.mesh;
+    if (!mesh) return;
+    const same = mesh.userData.team === "ct"
+      && mesh.userData.showy === showy
+      && mesh.userData.variant === variant
+      && mesh.userData.weaponId === weaponId;
+    if (same) return;
+    const spot = mesh.position.clone();
+    const rotY = mesh.rotation.y;
+    const rotX = mesh.rotation.x;
+    this.scene.remove(mesh);
+    const next = createFighter("ct", weaponId, showy, variant);
+    next.position.copy(spot);
+    next.rotation.y = rotY;
+    next.rotation.x = rotX;
+    this.scene.add(next);
+    bot.mesh = next;
+    paintHealth(bot);
   }
 
   onNet(msg) {
@@ -2829,6 +2899,10 @@ export class Game {
       bot.netH = msg.h;
       bot.netAlive = msg.alive;
       bot.health = msg.health ?? bot.health;
+      if (msg.w) bot.netWeapon = msg.w;
+      if (msg.showy != null) bot.netShowy = Boolean(msg.showy);
+      if (Number.isInteger(msg.v)) bot.netVariant = msg.v;
+      this.applyRemoteLook(bot);
       paintHealth(bot);
       return;
     }
