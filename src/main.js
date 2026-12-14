@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=69";
+import { Game } from "./game.js?v=70";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -473,7 +473,6 @@ function beginMatch(extra) {
   });
   for (const msg of inbox) game.onNet(msg);
   inbox = [];
-  document.getElementById("view").requestPointerLock();
 }
 
 function roomCode() {
@@ -512,6 +511,7 @@ try {
   };
   game.onLoadout = () => {
     roundLoadout.hidden = false;
+    paintGear();
   };
   game.onAimbot = (on) => {
     if (!isOwner()) {
@@ -611,10 +611,44 @@ document.getElementById("logout").addEventListener("click", () => {
 if (session) enterGame();
 else showAccount("login");
 
+const gearList = document.getElementById("round-gear");
+const gearNote = document.getElementById("gear-note");
+[
+  { id: "helmet", name: "Helmet", blurb: "$400 · 40 armor" },
+  { id: "vest", name: "Vest", blurb: "$700 · half damage" },
+].forEach((item) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.id = item.id;
+  button.innerHTML = `<strong>${item.name}</strong><span>${item.blurb}</span>`;
+  button.addEventListener("click", () => {
+    if (!game) return;
+    const result = game.toggleGear(item.id);
+    gearNote.textContent = result === "poor" ? "Not enough money." : "";
+    paintGear();
+  });
+  gearList.appendChild(button);
+});
+
+function paintGear() {
+  if (!game) return;
+  document.getElementById("round-money").textContent = `$${game.cash}. This money lasts for this match only.`;
+  gearList.querySelectorAll("button").forEach((button) => {
+    const kind = button.dataset.id;
+    const wearing = kind === "helmet" ? game.player.armor > 0 && !game.buyHelmet : game.player.vest && !game.buyVest;
+    const pending = kind === "helmet" ? game.buyHelmet : game.buyVest;
+    button.classList.toggle("on", Boolean(wearing || pending));
+    const name = kind === "helmet" ? "Helmet" : "Vest";
+    const blurb = wearing ? "Already on" : pending ? "Bought for this life" : kind === "helmet" ? "$400 · 40 armor" : "$700 · half damage";
+    button.innerHTML = `<strong>${name}</strong><span>${blurb}</span>`;
+  });
+}
+
 document.getElementById("spawn").addEventListener("click", () => {
   if (!game) return;
   audio.resume();
   roundLoadout.hidden = true;
+  gearNote.textContent = "";
   game.applyLoadout(primaryId, secondaryId);
   game.respawnPlayer();
   document.getElementById("view").requestPointerLock();

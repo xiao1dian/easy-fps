@@ -14,6 +14,13 @@ const GRAVITY = 16.5;
 const JUMP = 6.9;
 const RUN = 5.7;
 const WIN_SCORE = 12;
+const START_CASH = 800;
+const HELMET_PRICE = 400;
+const VEST_PRICE = 700;
+const HELMET_ARMOR = 40;
+const KILL_CASH = 300;
+const ROUND_WIN_CASH = 1000;
+const ROUND_LOSS_CASH = 500;
 
 function botRoster(rank) {
   if (rank === "hard") {
@@ -1302,6 +1309,7 @@ export class Game {
     this.build(options);
     this.hud.hidden = false;
     this.overlay.hidden = true;
+    this.promptLoadout();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -1324,7 +1332,6 @@ export class Game {
   onPrimary() {
     if (this.mode === "ended") {
       const options = this.options;
-      this.canvas.requestPointerLock();
       this.start(options);
     }
   }
@@ -1377,6 +1384,9 @@ export class Game {
     this.primaryId = loadout.primary;
     this.secondaryId = loadout.secondary;
     this.choosing = false;
+    this.cash = START_CASH;
+    this.buyHelmet = false;
+    this.buyVest = false;
     this.weaponIndex = weapons.findIndex((weapon) => weapon.id === this.primaryId);
     this.shotCooldown = 0;
     this.reloadTimer = 0;
@@ -1456,7 +1466,8 @@ export class Game {
       onGround: true,
       alive: true,
       health: 100,
-      armor: 60,
+      armor: 0,
+      vest: false,
       grace: 1.8,
       recoil: 0,
       bloom: 0,
@@ -1660,23 +1671,55 @@ export class Game {
     if (this.onCoins) this.onCoins(amount, this.purse);
   }
 
+  grantCash(amount) {
+    this.cash = Math.max(0, (this.cash || 0) + amount);
+  }
+
+  gearPrice(kind) {
+    return kind === "helmet" ? HELMET_PRICE : VEST_PRICE;
+  }
+
+  toggleGear(kind) {
+    if (!this.player || (kind !== "helmet" && kind !== "vest")) return "no";
+    const price = this.gearPrice(kind);
+    const wearing = kind === "helmet" ? this.player.armor > 0 : this.player.vest;
+    const pending = kind === "helmet" ? this.buyHelmet : this.buyVest;
+    if (wearing) return "wearing";
+    if (pending) {
+      this.cash += price;
+      if (kind === "helmet") this.buyHelmet = false;
+      else this.buyVest = false;
+      return "off";
+    }
+    if (this.cash < price) return "poor";
+    this.cash -= price;
+    if (kind === "helmet") this.buyHelmet = true;
+    else this.buyVest = true;
+    return "on";
+  }
+
   awardRound(win, text) {
     if (!this.objectiveOn || this.mode !== "playing") return;
     this.objectiveOn = false;
     if (win) {
       this.youScore += 1;
       this.grantCoins(200);
-      this.banner = `${text}  +200 coins`;
+      this.grantCash(ROUND_WIN_CASH);
+      this.banner = `${text}  +$${ROUND_WIN_CASH}`;
       this.audio.kill();
     } else {
       this.botScore += 1;
-      this.banner = text;
+      this.grantCash(ROUND_LOSS_CASH);
+      this.banner = `${text}  +$${ROUND_LOSS_CASH}`;
     }
     this.bannerTime = 2.2;
     this.pushFeed(text);
     if (this.youScore >= this.scoreGoal()) this.finish(true);
     else if (this.botScore >= this.scoreGoal()) this.finish(false);
-    else this.restartObjective();
+    else {
+      this.restartObjective();
+      this.promptLoadout();
+    }
   }
 
   updateMission(dt) {
@@ -1853,6 +1896,12 @@ export class Game {
     if (this.reloadTimer > 0) {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) this.finishReload();
+    }
+
+    if (this.choosing) {
+      this.pushNetState(dt);
+      this.syncHud();
+      return;
     }
 
     if (!player.alive) {
@@ -2351,8 +2400,9 @@ export class Game {
         this.youScore += 1;
         this.grantCoins(25);
       }
+      this.grantCash(KILL_CASH);
       this.audio.kill();
-      this.pushFeed(`You eliminated ${bot.name}${head ? " (headshot)" : ""}`);
+      this.pushFeed(`You eliminated ${bot.name}${head ? " (headshot)" : ""}  +$${KILL_CASH}`);
       if (this.mission === "gunfight" && this.youScore >= this.scoreGoal()) this.finish(true);
     } else if (head) {
       this.banner = "Headshot";
@@ -2362,17 +2412,20 @@ export class Game {
 
   damagePlayer(damage, bot) {
     const player = this.player;
-    if (!player.alive) return;
+    if (!player.alive || this.choosing) return;
+    if (player.vest) damage *= 0.5;
     if (player.armor > 0) {
-      const absorbed = Math.min(player.armor, damage * 0.5);
-      player.armor -= absorbed;
-      damage -= absorbed;
+      const blocked = Math.min(player.armor, damage);
+      player.armor -= blocked;
+      damage -= blocked;
     }
     player.health -= damage;
     player.hurt = 0.55;
     this.audio.hurt();
     if (player.health <= 0) {
       player.health = 0;
+      player.armor = 0;
+      player.vest = false;
       player.alive = false;
       player.deathTimer = 2.1;
       player.vx = 0;
@@ -2419,7 +2472,18 @@ export class Game {
     player.z = spot[1];
     player.vy = 0;
     player.health = 100;
-    player.armor = 60;
+    if (!player.alive) {
+      player.armor = 0;
+      player.vest = false;
+    }
+    if (this.buyHelmet) {
+      player.armor = HELMET_ARMOR;
+      this.buyHelmet = false;
+    }
+    if (this.buyVest) {
+      player.vest = true;
+      this.buyVest = false;
+    }
     player.alive = true;
     player.grace = 1.3;
     player.recoil = 0;
@@ -3010,6 +3074,8 @@ export class Game {
     if (objective) objective.textContent = this.objectiveText();
     const coinHud = document.getElementById("coin-hud");
     if (coinHud) coinHud.textContent = String(this.purse || 0);
+    const cashHud = document.getElementById("cash-hud");
+    if (cashHud) cashHud.textContent = `$${this.cash || 0}`;
     document.getElementById("hp-num").textContent = String(Math.ceil(this.player.health));
     document.getElementById("armor-num").textContent = String(Math.ceil(this.player.armor));
     document.getElementById("hp-fill").style.width = `${clamp(this.player.health, 0, 100)}%`;

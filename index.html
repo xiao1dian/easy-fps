@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Sora:wght@400;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/style.css?v=20" />
+    <link rel="stylesheet" href="./src/style.css?v=21" />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -25,6 +25,10 @@
         <div>
           <span id="coin-hud">0</span>
           <em>coins</em>
+        </div>
+        <div>
+          <span id="cash-hud">$0</span>
+          <em>money</em>
         </div>
         <div>
           <em id="foe-label">bots</em>
@@ -190,7 +194,10 @@
     <div id="round-loadout" hidden>
       <div class="sheet">
         <h2>Next round</h2>
-        <p>Pick your guns, then spawn.</p>
+        <p id="round-money">$800. This money lasts for this match only.</p>
+        <h3>Gear</h3>
+        <div id="round-gear" class="choices"></div>
+        <p id="gear-note"></p>
         <h3>Primary</h3>
         <div id="round-primary" class="choices"></div>
         <h3>Secondary</h3>
@@ -202,6 +209,6 @@
     </div>
 
     <script src="./src/vendor/peerjs.min.js?v=41"></script>
-    <script type="module" src="./src/main.js?v=73"></script>
+    <script type="module" src="./src/main.js?v=75"></script>
   </body>
 </html>

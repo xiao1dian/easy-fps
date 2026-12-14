@@ -653,6 +653,8 @@ kbd {
 
 #round-loadout p { margin: 0 0 8px; color: var(--muted); }
 
+#gear-note { min-height: 1.2em; color: var(--accent); }
+
 #round-loadout h3 {
   margin: 16px 0 8px;
   font-family: Rajdhani, sans-serif;
