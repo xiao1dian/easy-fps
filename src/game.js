@@ -784,9 +784,32 @@ function labelSprite(text, color) {
   return sprite;
 }
 
-function createFighter(team, weaponId) {
+function addCape(group) {
+  const cape = new THREE.Group();
+  cape.position.set(0, 1.55, -0.18);
+  const gold = makeMaterial("#f4d56a", 0.55, 0.32);
+  gold.emissive = new THREE.Color("#e7b23a");
+  gold.emissiveIntensity = 0.35;
+  const lining = makeMaterial("#7d4dff", 0.08, 0.42);
+  lining.emissive = new THREE.Color("#5a22dd");
+  lining.emissiveIntensity = 0.55;
+  const outer = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.62, 0.028), gold);
+  outer.position.set(0, -0.84, -0.04);
+  const inner = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.48, 0.012), lining);
+  inner.position.set(0, -0.82, -0.02);
+  const hem = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.04), gold);
+  hem.position.set(0, -1.62, -0.04);
+  cape.add(outer, inner, hem);
+  group.add(cape);
+  return cape;
+}
+
+function createFighter(team, weaponId, flashy) {
   const group = new THREE.Group();
-  const look = team === "ct"
+  const showy = Boolean(flashy) && team === "ct";
+  const look = showy
+    ? { cloth: "#f7f1e6", vest: "#2a1248", plate: "#f2c14b", skin: "#f3c9a6", boot: "#140c18", glove: "#f2c14b", helmet: "#f2c14b", visor: "#1a1028", pad: "#7d4dff" }
+    : team === "ct"
     ? { cloth: "#46586b", vest: "#2c3a4a", plate: "#8ea4b8", skin: "#e4bfa0", boot: "#171b20", glove: "#2a3138", helmet: "#5c6e80", visor: "#10161c", pad: "#3c4c5c" }
     : team === "hostage"
       ? { cloth: "#e4ddd2", vest: "#3c6eae", plate: "#d8e6f4", skin: "#f0c8a6", boot: "#2a2e34", glove: "#f0c8a6", helmet: "#e4ddd2", visor: "#1c2430", pad: "#cfc6b8" }
@@ -854,8 +877,13 @@ function createFighter(team, weaponId) {
   eye.position.set(-0.05, 1.74, 0.15);
   eyeR.position.set(0.05, 1.74, 0.15);
   group.add(eye, eyeR);
+  let cape = null;
   if (team === "hostage") {
     addBox(group, 0.2, 0.08, 0.16, vest, 0, 1.86, 0);
+  } else if (showy) {
+    addBox(group, 0.24, 0.1, 0.2, makeMaterial("#140c18", 0.1, 0.55), 0, 1.86, -0.01);
+    addBox(group, 0.2, 0.05, 0.08, plate, 0, 1.62, 0.12);
+    cape = addCape(group);
   } else {
     const helm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), helmetMat);
     helm.position.set(0, 1.76, 0);
@@ -896,7 +924,7 @@ function createFighter(team, weaponId) {
     group.add(sprite);
   }
 
-  group.userData = { legL, legR, shinL, shinR, armL, armR, handsUp, hpCanvas, hpTex, sprite, head };
+  group.userData = { legL, legR, shinL, shinR, armL, armR, handsUp, hpCanvas, hpTex, sprite, head, cape };
   return group;
 }
 
@@ -910,6 +938,10 @@ function poseFighter(mesh, phase, moving) {
   if (parts.shinR) parts.shinR.rotation.x = Math.max(0, swing) * 0.5;
   if (parts.armL && !parts.handsUp) parts.armL.rotation.x = -swing * 0.62;
   if (parts.armR && !parts.handsUp) parts.armR.rotation.x = swing * 0.5;
+  if (parts.cape) {
+    parts.cape.rotation.x = 0.05 + Math.sin(phase * 1.3) * (moving ? 0.16 : 0.04);
+    parts.cape.rotation.z = Math.sin(phase * 0.6) * (moving ? 0.1 : 0.03);
+  }
 }
 
 function paintHealth(bot) {
@@ -1220,7 +1252,7 @@ export class Game {
     this.purse = options.coins || 0;
     this.matchCoins = 0;
     this.thirdPerson = Boolean(options.thirdPerson);
-    this.playerMesh = createFighter("ct", this.primaryId);
+    this.playerMesh = createFighter("ct", this.primaryId, this.crystal);
     if (this.playerMesh.userData.sprite) this.playerMesh.userData.sprite.visible = false;
     this.playerMesh.visible = false;
     this.scene.add(this.playerMesh);
@@ -1905,9 +1937,10 @@ export class Game {
 
     const end = origin.clone().addScaledVector(dir, Math.max(0.2, limit));
     const muzzle = origin.clone().addScaledVector(dir, 0.35);
-    if (weapon.id === "sniper") this.addSniperTrail(muzzle, end);
+    const crystalShot = weapon.id === "sniper" && fromPlayer && this.crystal;
+    if (crystalShot) this.addSniperTrail(muzzle, end);
     else this.addTracer(muzzle, end, fromPlayer ? this.skin.accent : "#ff8a3d");
-    this.addSpark(end, weapon.id === "sniper" ? "#e7d4ff" : fromPlayer && hit ? "#ffd0d0" : "#ffd8a8");
+    this.addSpark(end, crystalShot ? "#e7d4ff" : fromPlayer && hit ? "#ffd0d0" : "#ffd8a8");
 
     if (!hit) return;
     let damage = weapon.damage * this.falloff(hit.dist, weapon) * damageScale;

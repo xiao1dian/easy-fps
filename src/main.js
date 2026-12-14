@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=47";
+import { Game } from "./game.js?v=49";
 import { createAudio } from "./audio.js";
 
 function dummyAudio() {
@@ -149,6 +149,15 @@ function renderLocker() {
   paintCoins();
   inventoryEl.innerHTML = "";
   const owner = isOwner();
+  const person = document.createElement("article");
+  person.className = owner ? "inv-card exclusive" : "inv-card";
+  person.innerHTML = owner
+    ? `<strong>You</strong><span class="tag">Exclusive · Cape</span><div class="swatch-bar"></div><p>Flashy coat and a long cape. Press T in a match to see it.</p>`
+    : `<strong>You</strong><span class="tag">Standard</span><div class="swatch-bar"></div><p>Standard gear.</p>`;
+  person.querySelector(".swatch-bar").style.background = owner
+    ? "linear-gradient(90deg, #f4d56a, #7d4dff)"
+    : "linear-gradient(90deg, #46586b, #2c3a4a)";
+  inventoryEl.appendChild(person);
   ownedGuns.forEach((gun) => {
     const mine = owner && gun.exclusive;
     const standard = gun.exclusive && !owner;
