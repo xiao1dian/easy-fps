@@ -829,91 +829,279 @@ function addCape(group) {
   return cape;
 }
 
-function createFighter(team, weaponId, flashy) {
+const SEAL_KITS = [
+  { name: "Night", cloth: "#2c415c", pants: "#24364e", vest: "#1a2430", plate: "#4a5c72", boot: "#1a120e", glove: "#14181e", helmet: "#33485f", skin: "#e0b898", pad: "#1e2a38", accent: "#8aaa4a", mask: true, nvg: true, pack: true, pattern: "weave" },
+  { name: "Blue", cloth: "#3d5670", pants: "#314558", vest: "#243646", plate: "#8ea4b8", boot: "#16191e", glove: "#1c242c", helmet: "#6a849c", skin: "#e8c4a4", pad: "#2a3c50", accent: "#c45a3a", visor: true, pack: true, pattern: "weave" },
+  { name: "Desert", cloth: "#6e624c", pants: "#3a4654", vest: "#2c3238", plate: "#8a784e", boot: "#3a2c20", glove: "#2a261e", helmet: "#6a5e48", skin: "#c9956c", pad: "#3a3428", accent: "#d2a15a", mask: true, nvg: true, pack: true, pattern: "camo" },
+];
+
+const TERROR_KITS = [
+  { name: "Phoenix", cloth: "#d2b48a", pants: "#4e5a34", vest: "#2e261c", plate: "#6a5434", boot: "#4a3020", glove: "#2a2018", skin: "#e4c0a0", pad: "#5c4630", accent: "#b33a32", scarf: "#b33a32", shades: true, pattern: "weave" },
+  { name: "Guerrilla", cloth: "#4a5c3c", pants: "#5a4634", vest: "#3a3028", plate: "#5a4a34", boot: "#2a1c14", glove: "#2a241c", skin: "#c9956c", pad: "#3a3024", accent: "#d9c7a2", scarf: "#d9c7a2", mask: true, beanie: "#2a241c", pattern: "camo" },
+  { name: "Leet", cloth: "#354233", pants: "#2a3d5c", vest: "#1c1e22", plate: "#3e4a38", boot: "#121416", glove: "#101214", skin: "#d7b294", pad: "#1a1c20", accent: "#c43c3c", mask: true, pattern: "weave" },
+  { name: "Balkan", cloth: "#2f4638", pants: "#4a4e54", vest: "#242820", plate: "#5a5044", boot: "#1c1814", glove: "#161412", skin: "#e4bfa0", pad: "#2a2824", accent: "#d8d4cc", mask: true, beanie: "#1a1c1e", pattern: "weave" },
+];
+
+const CIVIL_KITS = [
+  { name: "Shirt", cloth: "#efe8dc", pants: "#3a4a62", vest: "#efe8dc", plate: "#efe8dc", boot: "#2a2e34", glove: "#f0c8a6", skin: "#f0c8a6", pad: "#efe8dc", hair: "#3a2a1c" },
+  { name: "Jacket", cloth: "#7f8c99", pants: "#2a2e34", vest: "#5c6a78", plate: "#8a96a2", boot: "#1c2026", glove: "#e4bfa0", skin: "#e4bfa0", pad: "#5c6a78", hair: "#1a140e" },
+];
+
+const SHOWMAN_KIT = {
+  name: "Showman",
+  cloth: "#f7f1e6",
+  pants: "#1a1028",
+  vest: "#2a1248",
+  plate: "#f2c14b",
+  boot: "#140c18",
+  glove: "#f2c14b",
+  skin: "#f3c9a6",
+  pad: "#7d4dff",
+  accent: "#f2c14b",
+  hair: "#140c18",
+  showy: true,
+};
+
+function uniformMaterial(hex, pattern) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = hex;
+  ctx.fillRect(0, 0, 64, 64);
+  if (pattern === "camo") {
+    ["#1b2616", "#6d5b38", "#24321c", "#8a7a58"].forEach((color, index) => {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.55;
+      for (let n = 0; n < 4; n += 1) {
+        ctx.beginPath();
+        ctx.ellipse((index * 18 + n * 15) % 64, (n * 17 + index * 9) % 64, 14, 8, index * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  } else {
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = "#000000";
+    for (let x = 6; x < 64; x += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 64);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#ffffff";
+    ctx.globalAlpha = 0.08;
+    for (let y = 4; y < 64; y += 8) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(64, y);
+      ctx.stroke();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 3);
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0.02 });
+}
+
+function pickOperatorKit(team, flashy, variant) {
+  if (flashy && team === "ct") return SHOWMAN_KIT;
+  const pool = team === "hostage" ? CIVIL_KITS : team === "ct" ? SEAL_KITS : TERROR_KITS;
+  const index = Number.isInteger(variant) ? Math.abs(variant) % pool.length : Math.floor(Math.random() * pool.length);
+  return pool[index];
+}
+
+function hangCapsule(radius, length, material) {
+  const mid = Math.max(0.02, length - radius * 2);
+  const total = mid + radius * 2;
+  const geo = new THREE.CapsuleGeometry(radius, mid, 2, 7);
+  geo.translate(0, -total / 2, 0);
+  return new THREE.Mesh(geo, material);
+}
+
+function createFighter(team, weaponId, flashy, variant) {
   const group = new THREE.Group();
-  const showy = Boolean(flashy) && team === "ct";
-  const look = showy
-    ? { cloth: "#f7f1e6", vest: "#2a1248", plate: "#f2c14b", skin: "#f3c9a6", boot: "#140c18", glove: "#f2c14b", helmet: "#f2c14b", visor: "#1a1028", pad: "#7d4dff" }
-    : team === "ct"
-    ? { cloth: "#46586b", vest: "#2c3a4a", plate: "#8ea4b8", skin: "#e4bfa0", boot: "#171b20", glove: "#2a3138", helmet: "#5c6e80", visor: "#10161c", pad: "#3c4c5c" }
-    : team === "hostage"
-      ? { cloth: "#e4ddd2", vest: "#3c6eae", plate: "#d8e6f4", skin: "#f0c8a6", boot: "#2a2e34", glove: "#f0c8a6", helmet: "#e4ddd2", visor: "#1c2430", pad: "#cfc6b8" }
-      : { cloth: "#6e5a40", vest: "#8a5a30", plate: "#d08a4e", skin: "#c9956c", boot: "#221c16", glove: "#3a3028", helmet: "#5c4834", visor: "#1a1410", pad: "#4a4034" };
-  const cloth = makeMaterial(look.cloth, 0.04, 0.88);
-  const vest = makeMaterial(look.vest, 0.14, 0.7);
-  const plate = makeMaterial(look.plate, 0.38, 0.4);
-  const skinMat = makeMaterial(look.skin, 0.02, 0.76);
-  const boot = makeMaterial(look.boot, 0.18, 0.58);
-  const glove = makeMaterial(look.glove, 0.08, 0.68);
-  const helmetMat = makeMaterial(look.helmet, 0.32, 0.45);
-  const visorMat = makeMaterial(look.visor, 0.62, 0.2);
-  const pad = makeMaterial(look.pad, 0.08, 0.72);
+  const kit = pickOperatorKit(team, flashy, variant);
+  const cloth = uniformMaterial(kit.cloth, kit.pattern);
+  const pants = uniformMaterial(kit.pants, kit.pattern);
+  const vest = makeMaterial(kit.vest, 0.08, 0.8);
+  const plate = makeMaterial(kit.plate, 0.12, 0.55);
+  const skinMat = makeMaterial(kit.skin, 0.02, 0.74);
+  const bootMat = makeMaterial(kit.boot, 0.16, 0.62);
+  const glove = makeMaterial(kit.glove, 0.08, 0.7);
+  const pad = makeMaterial(kit.pad, 0.08, 0.72);
+  const accent = makeMaterial(kit.accent || kit.plate, 0.2, 0.5);
+  const dark = makeMaterial("#12141a", 0.4, 0.35);
 
   const legL = new THREE.Group();
   const legR = new THREE.Group();
-  legL.position.set(-0.11, 0.92, 0);
-  legR.position.set(0.11, 0.92, 0);
-  const shinL = makeLimb(0.13, 0.4, 0.15, cloth);
-  const shinR = makeLimb(0.13, 0.4, 0.15, cloth);
-  shinL.position.y = -0.42;
-  shinR.position.y = -0.42;
-  const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.24), boot);
-  const bootR = bootL.clone();
-  bootL.position.set(0, -0.86, 0.04);
-  bootR.position.set(0, -0.86, 0.04);
-  const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1), pad);
+  legL.position.set(-0.1, 0.92, 0);
+  legR.position.set(0.1, 0.92, 0);
+  const shinL = hangCapsule(0.055, 0.38, pants);
+  const shinR = hangCapsule(0.055, 0.38, pants);
+  shinL.position.y = -0.4;
+  shinR.position.y = -0.4;
+  const bootGeo = new THREE.CapsuleGeometry(0.062, 0.16, 2, 6);
+  const bootL = new THREE.Mesh(bootGeo, bootMat);
+  const bootR = new THREE.Mesh(bootGeo, bootMat);
+  bootL.rotation.x = Math.PI / 2;
+  bootR.rotation.x = Math.PI / 2;
+  bootL.position.set(0, -0.44, 0.06);
+  bootR.position.set(0, -0.44, 0.06);
+  const kneeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), pad);
   const kneeR = kneeL.clone();
-  kneeL.position.set(0, -0.4, 0.09);
-  kneeR.position.set(0, -0.4, 0.09);
-  legL.add(makeLimb(0.15, 0.42, 0.16, cloth), shinL, bootL, kneeL);
-  legR.add(makeLimb(0.15, 0.42, 0.16, cloth), shinR, bootR, kneeR);
+  kneeL.scale.set(1.1, 0.7, 0.55);
+  kneeR.scale.set(1.1, 0.7, 0.55);
+  kneeL.position.set(0, -0.02, 0.06);
+  kneeR.position.set(0, -0.02, 0.06);
+  shinL.add(bootL, kneeL);
+  shinR.add(bootR, kneeR);
+  legL.add(hangCapsule(0.07, 0.4, pants), shinL);
+  legR.add(hangCapsule(0.07, 0.4, pants), shinR);
   group.add(legL, legR);
 
-  addBox(group, 0.36, 0.14, 0.22, cloth, 0, 0.96, 0);
-  addBox(group, 0.44, 0.5, 0.24, vest, 0, 1.28, 0);
-  addBox(group, 0.3, 0.36, 0.05, plate, 0, 1.3, 0.145);
-  addBox(group, 0.14, 0.1, 0.08, pad, -0.13, 1.02, 0.12);
-  addBox(group, 0.14, 0.1, 0.08, pad, 0.13, 1.02, 0.12);
-  addBox(group, 0.16, 0.08, 0.16, vest, -0.3, 1.5, 0);
-  addBox(group, 0.16, 0.08, 0.16, vest, 0.3, 1.5, 0);
+  const hips = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), pants);
+  hips.scale.set(1.35, 0.7, 0.95);
+  hips.position.set(0, 0.96, 0);
+  group.add(hips);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.26, 3, 8), cloth);
+  torso.scale.set(1.2, 1, 0.82);
+  torso.position.set(0, 1.28, 0);
+  group.add(torso);
+  if (team !== "hostage") {
+    const carrier = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), vest);
+    carrier.scale.set(1.25, 0.95, 0.38);
+    carrier.position.set(0, 1.3, 0.08);
+    group.add(carrier);
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), plate);
+    chest.scale.set(1.45, 1.2, 0.18);
+    chest.position.set(0, 1.36, 0.145);
+    group.add(chest);
+    [-0.055, 0.055].forEach((x) => {
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.035), vest);
+      pouch.position.set(x, 1.16, 0.14);
+      group.add(pouch);
+    });
+  }
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 12), dark);
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(1.15, 1, 0.8);
+  belt.position.set(0, 1.04, 0);
+  group.add(belt);
+  if (kit.pack) {
+    const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.2, 2, 6), vest);
+    pack.scale.set(1.45, 1, 0.7);
+    pack.position.set(0, 1.3, -0.15);
+    group.add(pack);
+  }
 
   const armL = new THREE.Group();
   const armR = new THREE.Group();
-  armL.position.set(-0.32, 1.46, 0);
-  armR.position.set(0.32, 1.46, 0.06);
-  const foreL = makeLimb(0.11, 0.26, 0.11, cloth);
-  const foreR = makeLimb(0.11, 0.26, 0.11, cloth);
-  foreL.position.y = -0.28;
-  foreR.position.y = -0.28;
-  const handL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.1), glove);
+  armL.position.set(-0.26, 1.46, 0);
+  armR.position.set(0.26, 1.46, 0.02);
+  const foreL = hangCapsule(0.042, 0.24, cloth);
+  const foreR = hangCapsule(0.042, 0.24, cloth);
+  foreL.position.y = -0.26;
+  foreR.position.y = -0.26;
+  foreL.rotation.x = -0.4;
+  foreR.rotation.x = -0.45;
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), glove);
   const handR = handL.clone();
-  handL.position.set(0, -0.56, 0);
-  handR.position.set(0, -0.56, 0.02);
-  armL.add(makeLimb(0.12, 0.28, 0.12, cloth), foreL, handL);
-  armR.add(makeLimb(0.12, 0.28, 0.12, cloth), foreR, handR);
+  handL.position.set(0, -0.5, 0.01);
+  handR.position.set(0, -0.5, 0.02);
+  const shoulderGeo = new THREE.SphereGeometry(0.065, 8, 6);
+  const shoulderL = new THREE.Mesh(shoulderGeo, vest);
+  const shoulderR = new THREE.Mesh(shoulderGeo, vest);
+  shoulderL.scale.set(1.15, 0.72, 1);
+  shoulderR.scale.set(1.15, 0.72, 1);
+  shoulderL.position.set(-0.22, 1.48, 0);
+  shoulderR.position.set(0.22, 1.48, 0);
+  armL.rotation.z = 0.18;
+  armR.rotation.z = -0.12;
+  group.add(shoulderL, shoulderR);
+  armL.add(hangCapsule(0.048, 0.26, cloth), foreL, handL);
+  armR.add(hangCapsule(0.048, 0.26, cloth), foreR, handR);
   group.add(armL, armR);
 
-  addBox(group, 0.1, 0.08, 0.1, skinMat, 0, 1.56, 0.02);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 14), skinMat);
-  head.position.set(0, 1.72, 0.02);
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.06, 2, 6), skinMat);
+  neck.position.set(0, 1.56, 0.02);
+  group.add(neck);
+  const headMat = kit.mask ? dark : skinMat;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132, 16, 12), headMat);
+  head.scale.set(0.92, 1.06, 0.96);
+  head.position.set(0, 1.7, 0.02);
   group.add(head);
-  const eye = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.02, 0.02), visorMat);
+  const eyeMat = makeMaterial(kit.mask ? "#d7dde6" : "#1a1410", 0.1, 0.4);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), eyeMat);
   const eyeR = eye.clone();
-  eye.position.set(-0.05, 1.74, 0.15);
-  eyeR.position.set(0.05, 1.74, 0.15);
+  eye.position.set(-0.045, 1.72, 0.13);
+  eyeR.position.set(0.045, 1.72, 0.13);
   group.add(eye, eyeR);
+  if (!kit.mask && !kit.hair) {
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), skinMat);
+    nose.position.set(0, 1.68, 0.145);
+    group.add(nose);
+  }
+
   let cape = null;
-  if (team === "hostage") {
-    addBox(group, 0.2, 0.08, 0.16, vest, 0, 1.86, 0);
-  } else if (showy) {
-    addBox(group, 0.24, 0.1, 0.2, makeMaterial("#140c18", 0.1, 0.55), 0, 1.86, -0.01);
-    addBox(group, 0.2, 0.05, 0.08, plate, 0, 1.62, 0.12);
+  if (kit.showy) {
+    const hairMat = makeMaterial(kit.hair, 0.1, 0.6);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), hairMat);
+    hair.scale.set(1.05, 0.48, 1);
+    hair.position.set(0, 1.82, -0.01);
+    group.add(hair);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 6, 12), plate);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 1.58, 0.04);
+    group.add(collar);
     cape = addCape(group);
-  } else {
-    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), helmetMat);
-    helm.position.set(0, 1.76, 0);
-    group.add(helm);
-    addBox(group, 0.18, 0.045, 0.04, visorMat, 0, 1.7, 0.14);
+  } else if (kit.helmet) {
+    const helmetMat = makeMaterial(kit.helmet, 0.28, 0.48);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.152, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), helmetMat);
+    shell.position.set(0, 1.75, 0);
+    group.add(shell);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.12), dark);
+    rail.position.set(0, 1.88, 0);
+    group.add(rail);
+    const muff = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), dark);
+    const muffR = muff.clone();
+    muff.position.set(-0.14, 1.7, 0.02);
+    muffR.position.set(0.14, 1.7, 0.02);
+    group.add(muff, muffR);
+    if (kit.nvg) {
+      const nvg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.045), dark);
+      nvg.position.set(0, 1.7, 0.15);
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), accent);
+      const lensR = lens.clone();
+      lens.position.set(-0.03, 0, 0.02);
+      lensR.position.set(0.03, 0, 0.02);
+      nvg.add(lens, lensR);
+      group.add(nvg);
+    } else if (kit.visor) {
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.035, 0.02), makeMaterial("#9ec8de", 0.7, 0.15));
+      visor.position.set(0, 1.71, 0.145);
+      group.add(visor);
+    }
+  } else if (kit.beanie) {
+    const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), makeMaterial(kit.beanie, 0.05, 0.9));
+    beanie.position.set(0, 1.76, 0);
+    group.add(beanie);
+  } else if (kit.hair) {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), makeMaterial(kit.hair, 0.05, 0.8));
+    hair.scale.set(1.02, 0.45, 1);
+    hair.position.set(0, 1.82, -0.01);
+    group.add(hair);
+  }
+  if (kit.scarf) {
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.03, 6, 12), makeMaterial(kit.scarf, 0.04, 0.9));
+    scarf.rotation.x = Math.PI / 2.4;
+    scarf.position.set(0, 1.54, 0.05);
+    group.add(scarf);
+  }
+  if (kit.shades) {
+    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.02), dark);
+    shades.position.set(0, 1.72, 0.14);
+    group.add(shades);
   }
 
   if (weaponId && weaponId !== "none" && team !== "hostage") {
@@ -921,18 +1109,18 @@ function createFighter(team, weaponId, flashy) {
     const gunMat = makeMaterial(paint, 0.45, 0.4);
     const gun = new THREE.Group();
     const length = weaponId === "sniper" ? 0.78 : weaponId === "shotgun" ? 0.5 : 0.42;
-    addBox(gun, 0.055, 0.06, length, gunMat, 0, 0, -length * 0.25);
-    addBox(gun, 0.045, 0.1, 0.12, gunMat, 0, -0.07, 0.04);
-    gun.position.set(0.02, -0.5, 0.12);
+    addBox(gun, 0.05, 0.05, length, gunMat, 0, 0, -length * 0.25);
+    addBox(gun, 0.04, 0.09, 0.1, gunMat, 0, -0.06, 0.02);
+    gun.position.set(0.02, -0.46, 0.08);
     armR.add(gun);
   }
 
   const handsUp = team === "hostage";
   if (handsUp) {
-    armL.rotation.z = 2.35;
-    armR.rotation.z = -2.35;
-    armL.rotation.x = -0.25;
-    armR.rotation.x = -0.25;
+    armL.rotation.z = 2.2;
+    armR.rotation.z = -2.2;
+    armL.rotation.x = -0.35;
+    armR.rotation.x = -0.35;
   }
 
   let sprite = null;
@@ -944,12 +1132,12 @@ function createFighter(team, weaponId, flashy) {
     hpCanvas.height = 8;
     hpTex = new THREE.CanvasTexture(hpCanvas);
     sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, transparent: true }));
-    sprite.position.set(0, 2.16, 0);
+    sprite.position.set(0, 2.12, 0);
     sprite.scale.set(0.72, 0.09, 1);
     group.add(sprite);
   }
 
-  group.userData = { legL, legR, shinL, shinR, armL, armR, handsUp, hpCanvas, hpTex, sprite, head, cape };
+  group.userData = { legL, legR, shinL, shinR, armL, armR, handsUp, hpCanvas, hpTex, sprite, head, cape, kit: kit.name };
   return group;
 }
 
@@ -1355,7 +1543,7 @@ export class Game {
     } else {
       if (!this.hostages.length) {
         this.hostages = this.layout.hostages.map((spot, index) => {
-          const mesh = createFighter("hostage", "none");
+          const mesh = createFighter("hostage", "none", false, index);
           mesh.position.set(spot.x, 0, spot.z);
           this.scene.add(mesh);
           return {
