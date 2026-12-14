@@ -291,11 +291,22 @@ function addBarrel(group, radius, length, material, x, y, z) {
   return mesh;
 }
 
+function aimLimb(mesh, from, to, width, height) {
+  const delta = to.clone().sub(from);
+  const length = Math.max(0.05, delta.length());
+  mesh.geometry.dispose();
+  mesh.geometry = new THREE.BoxGeometry(width, height, length);
+  mesh.position.copy(from).lerp(to, 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), delta.normalize());
+  return length;
+}
+
 function attachReload(group, parts, hand, pull, grabOffset) {
   group.userData.reload = {
     parts: parts.map((mesh) => ({ mesh, rest: mesh.position.clone() })),
     hand,
     handRest: hand.position.clone(),
+    handRestRot: hand.rotation.clone(),
     pull,
     grabOffset,
   };
@@ -342,7 +353,8 @@ function resetReload(group) {
   if (rig) {
     rig.parts.forEach(({ mesh, rest }) => mesh.position.copy(rest));
     rig.hand.position.copy(rig.handRest);
-    rig.hand.rotation.set(0, 0, 0);
+    if (rig.handRestRot) rig.hand.rotation.copy(rig.handRestRot);
+    else rig.hand.rotation.set(0, 0, 0);
   }
   const myth = group?.userData.mythicReload;
   if (!myth) return;
@@ -430,8 +442,21 @@ function createViewModel(weaponId, skin, exclusive) {
   const sleeve = makeMaterial(skin.sleeve, 0.05, 0.86);
   const steel = makeMaterial("#cfd6df", 0.8, 0.25);
 
-  addBox(group, 0.09, 0.09, 0.34, sleeve, -0.01, -0.1, 0.22);
+  const leftArm = addBox(group, 0.09, 0.09, 0.34, sleeve, -0.01, -0.1, 0.22);
   const reloadHand = weaponId === "knife" ? null : addBox(group, 0.08, 0.07, 0.22, sleeve, 0.13, -0.1, 0.2);
+  if (weaponId === "sniper" && exclusive) {
+    const onBarrel = new THREE.Vector3(-0.11, 0.0, -0.66);
+    const reach = aimLimb(leftArm, new THREE.Vector3(-0.02, -0.15, 0.32), onBarrel, 0.062, 0.054);
+    const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.048, 0.1), sleeve);
+    leftHand.position.set(-0.01, 0.012, reach / 2);
+    leftArm.add(leftHand);
+    const onGrip = new THREE.Vector3(0.12, -0.04, 0.1);
+    const rightReach = aimLimb(reloadHand, new THREE.Vector3(0.2, -0.14, 0.36), onGrip, 0.068, 0.06);
+    const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.078, 0.09), sleeve);
+    rightHand.position.set(0.012, -0.008, rightReach / 2);
+    rightHand.rotation.z = -0.45;
+    reloadHand.add(rightHand);
+  }
 
   if (weaponId === "knife") {
     const crystalSkin = Boolean(exclusive);
