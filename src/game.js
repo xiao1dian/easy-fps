@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { mapById } from "./maps.js?v=41";
 import { skinById, weaponSkins } from "./skins.js?v=41";
-import { weapons } from "./weapons.js?v=37";
+import { weapons } from "./weapons.js?v=38";
 import { createTextures } from "./textures.js";
 
 const RADIUS = 0.34;
@@ -9,6 +9,7 @@ const STAND_H = 1.72;
 const CROUCH_H = 1.15;
 const SLIDE_H = 0.78;
 const SLIDE_SPEED = 12.4;
+const DASH_SPEED = 26;
 const EYE_DROP = 0.14;
 const GRAVITY = 16.5;
 const JUMP = 6.9;
@@ -579,6 +580,47 @@ function createViewModel(weaponId, skin, exclusive) {
     group.add(knife);
     group.userData.blade = knife;
     addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
+  } else if (weaponId === "scythe") {
+    const crystal = crystalMaterial();
+    const ice = crystalMaterial();
+    ice.color.set("#e7fbff");
+    ice.emissive.set("#b7e6ff");
+    const matter = darkMatterMaterial();
+    const edgeSteel = makeMaterial("#f3f7fb", 0.95, 0.08);
+    edgeSteel.emissive = new THREE.Color("#d7f4ff");
+    edgeSteel.emissiveIntensity = 0.45;
+    const scythe = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.82, 8), matter);
+    shaft.position.set(0, 0.02, 0);
+    scythe.add(shaft);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.18, 8), ice);
+    grip.position.set(0, -0.24, 0);
+    scythe.add(grip);
+    const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.016, 8, 28, Math.PI * 1.25), crystal);
+    crescent.position.set(0.04, 0.4, -0.02);
+    crescent.rotation.z = 0.45;
+    scythe.add(crescent);
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(0.236, 0.005, 6, 28, Math.PI * 1.15), edgeSteel);
+    edge.position.copy(crescent.position);
+    edge.rotation.z = crescent.rotation.z;
+    scythe.add(edge);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.1, 5), edgeSteel);
+    tip.position.set(0.2, 0.5, -0.02);
+    tip.rotation.z = -0.5;
+    scythe.add(tip);
+    const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.034, 0), ice);
+    pommel.position.set(0, -0.36, 0);
+    scythe.add(pommel);
+    scythe.position.set(0.22, -0.34, -0.16);
+    scythe.rotation.set(0.5, -0.2, -0.9);
+    scythe.userData.rest = scythe.position.clone();
+    scythe.userData.restX = scythe.rotation.x;
+    scythe.userData.restY = scythe.rotation.y;
+    scythe.userData.restRot = scythe.rotation.z;
+    scythe.userData.scythe = true;
+    group.add(scythe);
+    group.userData.blade = scythe;
+    addCrystalAura(scythe, { length: 0.22, centerZ: 0.05, rings: 2, count: 5, scale: 0.32 });
   } else if (weaponId === "pistol") {
     addBarrel(group, 0.018, 0.18, dark, 0.04, -0.02, -0.08);
     addBox(group, 0.05, 0.07, 0.16, primary, 0.04, -0.03, 0.04);
@@ -1210,6 +1252,19 @@ function addHeldGun(weaponId, crystal) {
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.07), handleMat);
     handle.position.set(0, 0.01, 0.02);
     gun.add(handle);
+  } else if (weaponId === "scythe") {
+    const ice = crystalMaterial();
+    ice.color.set("#e7fbff");
+    ice.emissive.set("#b7e6ff");
+    const matter = darkMatterMaterial();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.42, 6), matter);
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.set(0, 0.04, 0.16);
+    gun.add(shaft);
+    const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 6, 16, Math.PI * 1.15), ice);
+    crescent.rotation.y = Math.PI / 2;
+    crescent.position.set(0, 0.1, 0.34);
+    gun.add(crescent);
   } else if (weaponId === "sniper" && crystal) {
     const ice = crystalMaterial();
     ice.color.set("#e7fbff");
@@ -1292,6 +1347,12 @@ export class Game {
     this.inspect = 0;
     this.inspectDur = 2.6;
     this.slash = 0;
+    this.quick = 0;
+    this.quickShown = false;
+    this.dash = 0;
+    this.dashCd = 0;
+    this.dashX = 0;
+    this.dashZ = 0;
     this.held = false;
     this.burstLeft = 0;
     this.burstGap = 0;
@@ -1466,6 +1527,10 @@ export class Game {
     const loadout = options.loadout || { primary: "rifle", secondary: "pistol" };
     this.primaryId = loadout.primary;
     this.secondaryId = loadout.secondary;
+    this.quick = 0;
+    this.quickShown = false;
+    this.dash = 0;
+    this.dashCd = 0;
     this.choosing = false;
     this.cash = START_CASH;
     this.buyHelmet = false;
@@ -1991,6 +2056,9 @@ export class Game {
     player.sinceShot += dt;
     this.inspect = Math.max(0, this.inspect - dt);
     this.slash = Math.max(0, this.slash - dt);
+    this.quick = Math.max(0, this.quick - dt);
+    this.dash = Math.max(0, this.dash - dt);
+    this.dashCd = Math.max(0, this.dashCd - dt);
     player.hurt = Math.max(0, player.hurt - dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
     if (this.chat) {
@@ -2038,6 +2106,44 @@ export class Game {
     this.drawRadar();
   }
 
+  poseScythe(blade, mode) {
+    const rest = blade.userData.rest;
+    const rx = blade.userData.restX || 0;
+    const ry = blade.userData.restY || 0;
+    const rz = blade.userData.restRot || 0;
+    if (mode === "inspect") {
+      const t = 1 - this.inspect / this.inspectDur;
+      if (t < 0.38) {
+        const u = t / 0.38;
+        blade.rotation.set(rx + u * Math.PI * 2, ry + u * Math.PI * 4, rz + u * Math.PI * 2);
+        blade.position.set(rest.x - u * 0.08, rest.y + Math.sin(u * Math.PI) * 0.16, rest.z - u * 0.06);
+      } else if (t < 0.74) {
+        const u = (t - 0.38) / 0.36;
+        const fly = Math.sin(u * Math.PI);
+        blade.rotation.set(rx + u * Math.PI * 5, ry + Math.PI + u * Math.PI * 3, rz + u * Math.PI * 6);
+        blade.position.set(rest.x - fly * 0.22, rest.y + fly * 0.42, rest.z - fly * 0.7);
+      } else {
+        const u = (t - 0.74) / 0.26;
+        blade.rotation.set(rx, ry + (1 - u) * 0.8, rz);
+        blade.position.set(
+          rest.x - (1 - u) * 0.1,
+          rest.y + (1 - u) * 0.12,
+          rest.z - (1 - u) * 0.18
+        );
+      }
+      return;
+    }
+    if (mode === "slash") {
+      const u = 1 - this.slash / 0.34;
+      const swing = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
+      blade.rotation.set(rx - swing * 1.5, ry + swing * 0.55, rz + swing * 2.1);
+      blade.position.set(rest.x - swing * 0.1, rest.y + swing * 0.08, rest.z - swing * 0.2);
+      return;
+    }
+    blade.rotation.set(rx, ry, rz);
+    blade.position.copy(rest);
+  }
+
   updatePlayer(dt) {
     const player = this.player;
     const weapon = weapons[this.weaponIndex];
@@ -2063,11 +2169,11 @@ export class Game {
     const walking = Boolean(this.keys.ShiftLeft || this.keys.ShiftRight);
     let speed = RUN;
     if (walking) speed = 2.45;
-    if (weapon.id === "knife") speed *= 1.7;
+    if (weapon.id === "knife" || weapon.id === "scythe") speed *= 1.7;
     if (wantsCrouch && !sliding) speed *= 0.62;
     if (player.sinceShot < 0.16) speed *= weapon.moveMul;
     if (this.scopeBreak && !this.rmb) this.scopeBreak = false;
-    const aiming = !this.scopeBreak && (this.aimToggle || this.rmb) && weapon.id !== "knife" && this.reloadTimer <= 0;
+    const aiming = !this.scopeBreak && (this.aimToggle || this.rmb) && weapon.id !== "knife" && weapon.id !== "scythe" && this.reloadTimer <= 0;
     this.scoping = aiming;
     if (aiming) speed *= weapon.scope ? 0.45 : 0.72;
     const fx = -Math.sin(player.yaw);
@@ -2077,7 +2183,10 @@ export class Game {
     const wishX = (fx * -iz + rx * ix) * speed;
     const wishZ = (fz * -iz + rz * ix) * speed;
 
-    if (sliding) {
+    if (this.dash > 0) {
+      player.vx = this.dashX * DASH_SPEED;
+      player.vz = this.dashZ * DASH_SPEED;
+    } else if (sliding) {
       const fade = 0.45 + player.slide;
       player.vx = player.slideX * SLIDE_SPEED * Math.min(1.15, fade);
       player.vz = player.slideZ * SLIDE_SPEED * Math.min(1.15, fade);
@@ -2197,6 +2306,23 @@ export class Game {
         blade.position.copy(rest);
       }
     }
+    const scytheIndex = weapons.findIndex((item) => item.id === "scythe");
+    const scytheBlade = this.viewModels[scytheIndex]?.userData.blade;
+    if (scytheBlade?.userData.scythe && (weapon.id === "scythe" || this.quick > 0)) {
+      const mode = this.quick > 0 || (this.inspect <= 0 && this.slash > 0) ? "slash" : this.inspect > 0 ? "inspect" : "rest";
+      this.poseScythe(scytheBlade, mode);
+    }
+    if (this.quick > 0) {
+      this.viewModels.forEach((model, index) => {
+        model.visible = index === scytheIndex;
+      });
+      this.quickShown = true;
+    } else if (this.quickShown) {
+      this.viewModels.forEach((model, index) => {
+        model.visible = index === this.weaponIndex;
+      });
+      this.quickShown = false;
+    }
     const viewModel = this.viewModels[this.weaponIndex];
     if (this.reloadTimer > 0 && viewModel.userData.reload && weapon.reload > 0) {
       const progress = 1 - this.reloadTimer / weapon.reload;
@@ -2216,13 +2342,16 @@ export class Game {
       resetReload(viewModel);
     }
     if (sliding) this.viewRoot.position.y -= 0.05;
+    if (this.dash > 0) this.viewRoot.rotation.z += 0.22;
     this.viewRoot.visible = !sniperScope && player.alive && !showBody;
     this.posePlayerBody(moving, dt);
-    if (weapon.id === "sniper" || weapon.id === "knife") {
+    const glowId = this.quick > 0 ? "scythe" : weapon.id;
+    if (glowId === "sniper" || glowId === "knife" || glowId === "scythe") {
       const time = performance.now() / 1000;
-      const reloading = weapon.id === "sniper" && this.reloadTimer > 0;
+      const reloading = glowId === "sniper" && this.reloadTimer > 0;
       const pulse = (this.inspect > 0 ? 2.2 : reloading ? 1.85 : 0.7) + Math.sin(time * (reloading ? 14 : 6)) * (reloading ? 0.55 : 0.3);
-      this.viewModels[this.weaponIndex].traverse((obj) => {
+      const glowIndex = this.quick > 0 ? weapons.findIndex((item) => item.id === "scythe") : this.weaponIndex;
+      this.viewModels[glowIndex].traverse((obj) => {
         if (obj.userData.orbit) poseOrbitCrystal(obj, time * (reloading ? 2.1 : 1));
         if (obj.userData.shield) {
           obj.rotation.y = Math.sin(time * 0.9) * 0.28;
@@ -2263,6 +2392,7 @@ export class Game {
     const triggered = weapon.auto ? this.lmb : this.lmb && !this.held;
     if (!this.lmb) this.held = false;
     if (this.burstLeft > 0) return;
+    if (this.quick > 0) return;
     if (!triggered || this.shotCooldown > 0 || this.reloadTimer > 0 || this.inspect > 0 || !this.player.alive) return;
     const ammo = this.ammo[weapon.id];
     if (weapon.magSize && ammo.mag <= 0) {
@@ -2328,8 +2458,10 @@ export class Game {
       player.bloom = Math.min(0.08, player.bloom + weapon.bloom);
     }
     this.confirmedHit = false;
-    this.audio.shoot(weapon.id);
-    this.flash.intensity = weapon.id === "knife" ? 0 : 3.2;
+    const melee = weapon.id === "knife" || weapon.id === "scythe";
+    this.audio.shoot(melee ? "knife" : weapon.id);
+    this.flash.intensity = melee ? 0 : 3.2;
+    if (melee) this.slash = 0.34;
     if (weapon.scope && this.scoping && this.burstLeft <= 1) {
       this.aimToggle = false;
       this.scopeBreak = true;
@@ -2349,7 +2481,7 @@ export class Game {
     const sliding = player.slide > 0;
     for (let i = 0; i < pellets; i += 1) {
       let dir = forcedDir ? forcedDir.clone() : this.spreadDir(player.yaw, player.pitch + aimedRecoil, spread);
-      if (!forcedDir && sliding && weapon.id !== "knife") dir = this.correctSlideShot(origin, dir);
+      if (!forcedDir && sliding && weapon.id !== "knife" && weapon.id !== "scythe") dir = this.correctSlideShot(origin, dir);
       if (!forcedDir && this.burstLeft > 1) this.burstDir = dir.clone();
       this.shootRay(origin, dir, weapon, null, 1, true);
     }
@@ -2362,7 +2494,7 @@ export class Game {
       }
     }
     if (weapon.magSize && ammo.mag <= 0) this.startReload();
-    if (weapon.id === "knife" && !this.confirmedHit) this.stabNearby(player, weapon);
+    if ((weapon.id === "knife" || weapon.id === "scythe") && !this.confirmedHit) this.stabNearby(player, weapon);
   }
 
   stabNearby(player, weapon) {
@@ -2464,14 +2596,67 @@ export class Game {
     return 1 - t * (1 - weapon.minMul);
   }
 
+  quickMelee() {
+    if (!this.crystal || this.mode !== "playing" || !this.player?.alive || this.quick > 0 || this.shotCooldown > 0) return;
+    const weapon = weapons.find((item) => item.id === "scythe");
+    const player = this.player;
+    this.aimToggle = false;
+    this.scopeBreak = true;
+    this.scoping = false;
+    this.inspect = 0;
+    this.burstLeft = 0;
+    this.burstDir = null;
+    this.quick = 0.42;
+    this.slash = 0.34;
+    this.shotCooldown = 0.48;
+    this.confirmedHit = false;
+    this.audio.shoot("knife");
+    const origin = new THREE.Vector3(player.x, player.y + player.height - EYE_DROP, player.z);
+    const dir = this.spreadDir(player.yaw, player.pitch, 0.02);
+    this.shootRay(origin, dir, weapon, null, 1, true);
+    if (!this.confirmedHit) this.stabNearby(player, weapon);
+    this.banner = "Scythe";
+    this.bannerTime = 0.45;
+  }
+
+  startDash() {
+    if (this.dashCd > 0 || !this.player?.alive) return;
+    const player = this.player;
+    let ix = 0;
+    let iz = 0;
+    if (this.keys.KeyW) iz -= 1;
+    if (this.keys.KeyS) iz += 1;
+    if (this.keys.KeyA) ix -= 1;
+    if (this.keys.KeyD) ix += 1;
+    const input = Math.hypot(ix, iz);
+    const fx = -Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    const rx = Math.cos(player.yaw);
+    const rz = -Math.sin(player.yaw);
+    if (input > 0) {
+      ix /= input;
+      iz /= input;
+      this.dashX = fx * -iz + rx * ix;
+      this.dashZ = fz * -iz + rz * ix;
+    } else {
+      this.dashX = fx;
+      this.dashZ = fz;
+    }
+    this.dash = 0.18;
+    this.dashCd = 0.85;
+    this.banner = "Dash";
+    this.bannerTime = 0.35;
+  }
+
   backstab() {
     if (this.shotCooldown > 0 || !this.player.alive) return;
     const player = this.player;
     this.inspect = 0;
     this.slash = 0.34;
     this.shotCooldown = 0.55;
+    const reach = weapons[this.weaponIndex].id === "scythe" ? 7.4 : 6.4;
     let best = null;
-    let bestDist = 6.4;
+    let bestDist = reach;
     for (const bot of this.bots) {
       if (!bot.alive) continue;
       const dist = Math.hypot(player.x - bot.x, player.z - bot.z);
@@ -2486,7 +2671,7 @@ export class Game {
       return;
     }
     this.damageBot(best, 500, false);
-    this.banner = "Stab";
+    this.banner = weapons[this.weaponIndex].id === "scythe" ? "Slash" : "Stab";
     this.bannerTime = 0.7;
   }
 
@@ -2566,7 +2751,7 @@ export class Game {
   }
 
   loadoutWeapons() {
-    return [this.primaryId, this.secondaryId, "knife"].map((id) => weapons.find((weapon) => weapon.id === id));
+    return [this.primaryId, this.secondaryId, this.crystal ? "scythe" : "knife"].map((id) => weapons.find((weapon) => weapon.id === id));
   }
 
   paintHotbar() {
@@ -2989,6 +3174,8 @@ export class Game {
     this.burstLeft = 0;
     this.burstDir = null;
     this.shotCooldown = Math.max(this.shotCooldown, 0.28);
+    this.quick = 0;
+    this.quickShown = false;
     this.viewModels.forEach((model, modelIndex) => {
       model.visible = modelIndex === index;
     });
@@ -3391,18 +3578,20 @@ export class Game {
   }
 
   paintFor(weaponId) {
-    if (weaponId === "sniper" || weaponId === "knife") return this.skin;
+    if (weaponId === "sniper" || weaponId === "knife" || weaponId === "scythe") return this.skin;
     return skinById(this.weaponSkins[weaponId]);
   }
 
   weaponLabel(weapon) {
     if (weapon.id === "knife") return this.crystal ? "Karambit" : "Knife";
+    if (weapon.id === "scythe") return "Scythe";
     return weapon.name;
   }
 
   skinLabel(weaponId) {
     if (weaponId === "sniper") return this.crystal ? "Dark Matter" : "Field";
     if (weaponId === "knife") return this.crystal ? "Crystal" : "Steel";
+    if (weaponId === "scythe") return "Crystal";
     return this.paintFor(weaponId).name;
   }
 
@@ -3563,13 +3752,32 @@ export class Game {
       }
     }
     const heldId = weapons[this.weaponIndex].id;
-    if ((event.code === "KeyF" || event.code === "KeyV") && heldId === "sniper" && this.inspect <= 0 && this.reloadTimer <= 0) {
+    if (event.code === "KeyF" && this.inspect <= 0) {
+      if (this.crystal) this.quickMelee();
+      else if (heldId === "sniper" && this.reloadTimer <= 0) {
+        this.aimToggle = false;
+        this.scopeBreak = true;
+        this.scoping = false;
+        this.inspect = 2.6;
+        this.inspectDur = 2.6;
+        this.banner = "Mythic";
+        this.bannerTime = 1;
+      }
+    }
+    if (event.code === "KeyV" && heldId === "sniper" && this.inspect <= 0 && this.reloadTimer <= 0) {
       this.aimToggle = false;
       this.scopeBreak = true;
       this.scoping = false;
       this.inspect = 2.6;
       this.inspectDur = 2.6;
       this.banner = "Mythic";
+      this.bannerTime = 1;
+    }
+    if (event.code === "KeyV" && heldId === "scythe" && this.inspect <= 0) {
+      this.inspect = 2.4;
+      this.inspectDur = 2.4;
+      this.quick = 0;
+      this.banner = "Scythe";
       this.bannerTime = 1;
     }
     if (event.code === "KeyV" && heldId === "knife" && this.inspect <= 0) {
@@ -3581,7 +3789,7 @@ export class Game {
     if (event.code === "KeyE") {
       if (this.tryUse()) {
         /* hold E on a bomb, or tap E to grab a hostage */
-      } else if (weapons[this.weaponIndex].id === "knife") this.backstab();
+      } else if (weapons[this.weaponIndex].id === "knife" || weapons[this.weaponIndex].id === "scythe") this.backstab();
       else this.aimToggle = !this.aimToggle;
     }
     if (event.code === "KeyR") this.startReload();
@@ -3593,7 +3801,9 @@ export class Game {
     if (document.pointerLockElement !== this.canvas) return;
     if (event.button === 0) this.lmb = true;
     if (event.button === 2) {
-      if (weapons[this.weaponIndex].id === "knife") this.backstab();
+      const held = weapons[this.weaponIndex].id;
+      if (held === "scythe") this.startDash();
+      else if (held === "knife") this.backstab();
       else this.rmb = true;
     }
   }

@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=75";
+import { Game } from "./game.js?v=77";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
@@ -128,7 +128,7 @@ const ownedGuns = [
   { id: "smg", name: "Spectre", note: "Assault rifle" },
   { id: "pistol", name: "Viper-9", note: "Pistol" },
   { id: "revolver", name: "Revolver", note: "Revolver" },
-  { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Rivals karambit. Only your account has it.", primary: "#e7fbff", accent: "#7d4dff" },
+  { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Crystal scythe. Press 3 to hold it, F to swing it fast, and right click to dash.", primary: "#e7fbff", accent: "#7d4dff" },
 ];
 
 function paintCoins() {
@@ -170,7 +170,7 @@ function renderLocker() {
     const accent = mine ? gun.accent : standard && gun.id === "knife" ? "#2a241c" : standard ? "#6a5434" : skin ? skin.accent : gun.accent;
     const tag = mine ? `Exclusive · ${skinName}` : skinName;
     const note = mine ? gun.note : standard && gun.id === "knife" ? "A normal knife." : standard ? "Standard sniper." : gun.note;
-    const title = gun.id === "knife" && !owner ? "Knife" : gun.name;
+    const title = gun.id === "knife" && owner ? "Scythe" : gun.id === "knife" ? "Knife" : gun.name;
     card.innerHTML = `<strong>${title}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${note}</p>`;
     card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${primary}, ${accent})`;
     if (!lockedLook) {
@@ -254,8 +254,8 @@ function addChoices(containers, items, pick) {
 
 function paintMeleeLabel() {
   const owner = isOwner();
-  const name = owner ? "Karambit" : "Knife";
-  const blurb = owner ? "Rivals claw" : "Normal knife";
+  const name = owner ? "Scythe" : "Knife";
+  const blurb = owner ? "Right click dashes" : "Normal knife";
   [meleeList, roundMelee].forEach((list) => {
     list.querySelectorAll("button").forEach((button) => {
       button.innerHTML = `<strong>${name}</strong><span>${blurb}</span>`;
@@ -400,6 +400,16 @@ function enterGame() {
   who.textContent = `Signed in as ${session.name}`;
   renderLocker();
   paintMeleeLabel();
+  const meleeHelp = document.getElementById("melee-help");
+  const fHelp = document.getElementById("f-help");
+  const dashHelp = document.getElementById("dash-help");
+  if (meleeHelp) {
+    meleeHelp.innerHTML = owner
+      ? "<kbd>1</kbd> primary <kbd>2</kbd> secondary <kbd>3</kbd> scythe"
+      : "<kbd>1</kbd> primary <kbd>2</kbd> secondary <kbd>3</kbd> knife";
+  }
+  if (fHelp) fHelp.innerHTML = owner ? "<kbd>F</kbd> quick scythe" : "<kbd>F</kbd> sniper inspect";
+  if (dashHelp) dashHelp.hidden = !owner;
   aimRow.hidden = !owner;
   aimKey.hidden = !owner;
   burstRow.hidden = !owner;
