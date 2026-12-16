@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=41";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=77";
+import { Game } from "./game.js?v=79";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
