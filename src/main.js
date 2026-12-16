@@ -1,6 +1,6 @@
-import { maps } from "./maps.js?v=41";
+import { maps } from "./maps.js?v=42";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=79";
+import { Game } from "./game.js?v=80";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
@@ -35,6 +35,7 @@ let coins = loadCoins();
 let ownedShop = loadOwned();
 let primaryId = "rifle";
 let secondaryId = "pistol";
+let meleeId = "scythe";
 let missionId = "gunfight";
 const botCount = 1;
 
@@ -48,7 +49,6 @@ const secondaries = [
   { id: "pistol", name: "Viper-9", blurb: "Pistol" },
   { id: "revolver", name: "Revolver", blurb: "Revolver" },
 ];
-const melee = [{ id: "knife", name: "Knife", blurb: "Normal knife" }];
 
 const primaryList = document.getElementById("primary-list");
 const secondaryList = document.getElementById("secondary-list");
@@ -128,7 +128,8 @@ const ownedGuns = [
   { id: "smg", name: "Spectre", note: "Assault rifle" },
   { id: "pistol", name: "Viper-9", note: "Pistol" },
   { id: "revolver", name: "Revolver", note: "Revolver" },
-  { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Crystal scythe. Press 3 to hold it, F to swing it fast, and right click to dash.", primary: "#e7fbff", accent: "#7d4dff" },
+  { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Crystal karambit. Pick it as your melee.", primary: "#e7fbff", accent: "#7d4dff" },
+  { id: "scythe", name: "Scythe", exclusive: true, skinName: "Crystal", note: "Crystal shards and a light blue field. Right click dashes, even straight up.", primary: "#d7f6ff", accent: "#7ecfff" },
 ];
 
 function paintCoins() {
@@ -159,6 +160,7 @@ function renderLocker() {
     : "linear-gradient(90deg, #46586b, #2c3a4a)";
   inventoryEl.appendChild(person);
   ownedGuns.forEach((gun) => {
+    if (gun.id === "scythe" && !owner) return;
     const mine = owner && gun.exclusive;
     const standard = gun.exclusive && !owner;
     const lockedLook = mine || standard || gun.id === "knife" || gun.id === "sniper";
@@ -170,7 +172,7 @@ function renderLocker() {
     const accent = mine ? gun.accent : standard && gun.id === "knife" ? "#2a241c" : standard ? "#6a5434" : skin ? skin.accent : gun.accent;
     const tag = mine ? `Exclusive · ${skinName}` : skinName;
     const note = mine ? gun.note : standard && gun.id === "knife" ? "A normal knife." : standard ? "Standard sniper." : gun.note;
-    const title = gun.id === "knife" && owner ? "Scythe" : gun.id === "knife" ? "Knife" : gun.name;
+    const title = gun.id === "knife" && !owner ? "Knife" : gun.name;
     card.innerHTML = `<strong>${title}</strong><span class="tag">${tag}</span><div class="swatch-bar"></div><p>${note}</p>`;
     card.querySelector(".swatch-bar").style.background = `linear-gradient(90deg, ${primary}, ${accent})`;
     if (!lockedLook) {
@@ -252,14 +254,20 @@ function addChoices(containers, items, pick) {
   });
 }
 
-function paintMeleeLabel() {
+function paintMeleeChoices() {
   const owner = isOwner();
-  const name = owner ? "Scythe" : "Knife";
-  const blurb = owner ? "Right click dashes" : "Normal knife";
-  [meleeList, roundMelee].forEach((list) => {
-    list.querySelectorAll("button").forEach((button) => {
-      button.innerHTML = `<strong>${name}</strong><span>${blurb}</span>`;
-    });
+  const choices = owner
+    ? [
+        { id: "scythe", name: "Scythe", blurb: "Shards · dash, even up" },
+        { id: "knife", name: "Karambit", blurb: "Crystal claw" },
+      ]
+    : [{ id: "knife", name: "Knife", blurb: "Normal knife" }];
+  if (!choices.some((item) => item.id === meleeId)) meleeId = choices[0].id;
+  meleeList.innerHTML = "";
+  roundMelee.innerHTML = "";
+  addChoices([meleeList, roundMelee], choices, (id) => {
+    meleeId = id;
+    paintLoadout();
   });
 }
 
@@ -268,8 +276,8 @@ function paintLoadout() {
   mark(roundPrimary, primaryId);
   mark(secondaryList, secondaryId);
   mark(roundSecondary, secondaryId);
-  mark(meleeList, "knife");
-  mark(roundMelee, "knife");
+  mark(meleeList, meleeId);
+  mark(roundMelee, meleeId);
 }
 
 addChoices([primaryList, roundPrimary], primaries, (id) => {
@@ -280,7 +288,6 @@ addChoices([secondaryList, roundSecondary], secondaries, (id) => {
   secondaryId = id;
   paintLoadout();
 });
-addChoices([meleeList, roundMelee], melee, () => {});
 paintLoadout();
 
 mark(mapList, mapId);
@@ -399,7 +406,7 @@ function enterGame() {
   const owner = isOwner();
   who.textContent = `Signed in as ${session.name}`;
   renderLocker();
-  paintMeleeLabel();
+  paintMeleeChoices();
   const meleeHelp = document.getElementById("melee-help");
   const fHelp = document.getElementById("f-help");
   const dashHelp = document.getElementById("dash-help");
@@ -486,7 +493,7 @@ function beginMatch(extra) {
     ownerAim: isOwner(),
     crystal: isOwner(),
     burstSniper: isOwner() && burstSniper.checked,
-    loadout: { primary: primaryId, secondary: secondaryId },
+    loadout: { primary: primaryId, secondary: secondaryId, melee: isOwner() ? meleeId : "knife" },
     online: extra.online || false,
     spawn: extra.spawn || "host",
     mission: extra.online ? "gunfight" : missionId,
@@ -673,7 +680,7 @@ document.getElementById("spawn").addEventListener("click", () => {
   audio.resume();
   roundLoadout.hidden = true;
   gearNote.textContent = "";
-  game.applyLoadout(primaryId, secondaryId);
+  game.applyLoadout(primaryId, secondaryId, meleeId);
   game.respawnPlayer();
   document.getElementById("view").requestPointerLock();
 });

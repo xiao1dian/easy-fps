@@ -1,5 +1,5 @@
 import * as THREE from "./vendor/three.module.js";
-import { mapById } from "./maps.js?v=41";
+import { mapById } from "./maps.js?v=42";
 import { skinById, weaponSkins } from "./skins.js?v=41";
 import { weapons } from "./weapons.js?v=38";
 import { createTextures } from "./textures.js";
@@ -655,8 +655,9 @@ function createViewModel(weaponId, skin, exclusive) {
       poseOrbitCrystal(shard, i);
       scythe.add(shard);
     }
-    scythe.position.set(0.22, -0.34, -0.16);
-    scythe.rotation.set(0.5, -0.2, -0.9);
+    scythe.position.set(0.36, 0.06, -0.58);
+    scythe.rotation.set(0.06, 0.2, -0.18);
+    scythe.scale.setScalar(1.08);
     scythe.userData.rest = scythe.position.clone();
     scythe.userData.restX = scythe.rotation.x;
     scythe.userData.restY = scythe.rotation.y;
@@ -1413,6 +1414,7 @@ export class Game {
     this.dash = 0;
     this.dashCd = 0;
     this.dashX = 0;
+    this.dashY = 0;
     this.dashZ = 0;
     this.held = false;
     this.burstLeft = 0;
@@ -1586,6 +1588,8 @@ export class Game {
     this.feed = [];
     this.effects = [];
     const loadout = options.loadout || { primary: "rifle", secondary: "pistol" };
+    const pickedMelee = loadout.melee === "knife" || loadout.melee === "scythe" ? loadout.melee : "scythe";
+    this.meleeId = this.crystal ? pickedMelee : "knife";
     this.primaryId = loadout.primary;
     this.secondaryId = loadout.secondary;
     this.quick = 0;
@@ -2247,6 +2251,7 @@ export class Game {
     if (this.dash > 0) {
       player.vx = this.dashX * DASH_SPEED;
       player.vz = this.dashZ * DASH_SPEED;
+      player.vy = this.dashY * DASH_SPEED;
     } else if (sliding) {
       const fade = 0.45 + player.slide;
       player.vx = player.slideX * SLIDE_SPEED * Math.min(1.15, fade);
@@ -2271,6 +2276,12 @@ export class Game {
 
     player.x += player.vx * dt;
     player.z += player.vz * dt;
+    const step = this.stepFloor(player.x, player.z, player.y);
+    if (step > player.y + 0.01) {
+      player.y = step;
+      player.vy = Math.max(0, player.vy);
+      player.onGround = true;
+    }
     const pushed = this.pushCircle(player.x, player.z, player.y, player.height, RADIUS);
     player.x = pushed.x;
     player.z = pushed.z;
@@ -2285,7 +2296,7 @@ export class Game {
       }
     }
 
-    player.vy -= GRAVITY * dt;
+    if (this.dash <= 0) player.vy -= GRAVITY * dt;
     const prevY = player.y;
     player.y += player.vy * dt;
     const vertical = this.resolveVertical(player.x, player.z, player.y, prevY, player.height, player.vy);
@@ -2698,18 +2709,25 @@ export class Game {
     const fz = -Math.cos(player.yaw);
     const rx = Math.cos(player.yaw);
     const rz = -Math.sin(player.yaw);
+    const flat = Math.max(0.12, Math.cos(player.pitch));
     if (input > 0) {
       ix /= input;
       iz /= input;
-      this.dashX = fx * -iz + rx * ix;
-      this.dashZ = fz * -iz + rz * ix;
+      this.dashX = (fx * -iz + rx * ix) * flat;
+      this.dashZ = (fz * -iz + rz * ix) * flat;
     } else {
-      this.dashX = fx;
-      this.dashZ = fz;
+      this.dashX = fx * flat;
+      this.dashZ = fz * flat;
     }
-    this.dash = 0.18;
+    let vy = -Math.sin(player.pitch);
+    if (this.keys.Space) vy = Math.max(vy, 0.85);
+    const len = Math.hypot(this.dashX, this.dashZ, vy) || 1;
+    this.dashX /= len;
+    this.dashY = vy / len;
+    this.dashZ /= len;
+    this.dash = 0.2;
     this.dashCd = 0.85;
-    this.banner = "Dash";
+    this.banner = this.dashY > 0.35 ? "Dash up" : "Dash";
     this.bannerTime = 0.35;
   }
 
@@ -2816,7 +2834,7 @@ export class Game {
   }
 
   loadoutWeapons() {
-    return [this.primaryId, this.secondaryId, this.crystal ? "scythe" : "knife"].map((id) => weapons.find((weapon) => weapon.id === id));
+    return [this.primaryId, this.secondaryId, this.meleeId].map((id) => weapons.find((weapon) => weapon.id === id));
   }
 
   paintHotbar() {
@@ -2825,10 +2843,11 @@ export class Game {
       .join("");
   }
 
-  applyLoadout(primaryId, secondaryId) {
+  applyLoadout(primaryId, secondaryId, meleeId) {
     this.primaryId = primaryId;
     this.secondaryId = secondaryId;
-    if (this.options) this.options.loadout = { primary: primaryId, secondary: secondaryId };
+    if (meleeId === "knife" || meleeId === "scythe") this.meleeId = this.crystal ? meleeId : "knife";
+    if (this.options) this.options.loadout = { primary: primaryId, secondary: secondaryId, melee: this.meleeId };
     this.paintHotbar();
   }
 
@@ -3143,6 +3162,7 @@ export class Game {
       for (const box of this.solids) {
         const head = feet + height;
         if (head <= box.miny + 0.05 || feet >= box.maxy - 0.05) continue;
+        if (box.maxy > feet + 0.03 && box.maxy <= feet + 0.56) continue;
         const cx = clamp(x, box.minx, box.maxx);
         const cz = clamp(z, box.minz, box.maxz);
         let dx = x - cx;
@@ -3168,6 +3188,16 @@ export class Game {
       }
     }
     return { x, z };
+  }
+
+  stepFloor(x, z, feet) {
+    let floor = feet;
+    for (const box of this.solids) {
+      if (!overlapXZ(x, z, RADIUS * 0.62, box)) continue;
+      const top = box.maxy;
+      if (top > feet + 0.03 && top <= feet + 0.56) floor = Math.max(floor, top);
+    }
+    return floor;
   }
 
   resolveVertical(x, z, y, prevY, height, vy) {

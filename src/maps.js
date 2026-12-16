@@ -13,11 +13,31 @@ function perimeter(width, depth, height, texture) {
   ];
 }
 
+function stairHouse(ox, oz) {
+  const walls = [];
+  const add = (x, y, z, w, h, d, t) => walls.push(wall([ox + x, y, oz + z], [w, h, d], t || "sandstone"));
+  add(-3.35, 3.2, 0, 0.4, 6.4, 6.6);
+  add(3.35, 3.2, 0, 0.4, 6.4, 6.6);
+  add(0, 3.2, -3.15, 6.7, 6.4, 0.4);
+  add(-2.22, 3.2, 3.15, 2.65, 6.4, 0.4);
+  add(2.22, 3.2, 3.15, 2.65, 6.4, 0.4);
+  add(0, 4.9, 3.15, 1.85, 3, 0.4);
+  add(0, 6.5, 0, 7.1, 0.28, 7);
+  add(1.15, 2.88, 0.2, 4.2, 0.24, 5.4, "metal");
+  add(-1.9, 2.88, -2.05, 2.6, 0.24, 1.5, "metal");
+  for (let i = 0; i < 6; i += 1) {
+    const top = 0.5 * (i + 1);
+    add(-1.9, top - 0.12, 2.15 - i * 0.78, 1.55, 0.24, 0.78, "sandstone");
+  }
+  add(0.4, 0.45, -1.4, 1.2, 0.9, 1.2, "crate");
+  return walls;
+}
+
 export const maps = [
   {
     id: "site",
     name: "Dust Site",
-    blurb: "Two bombsites, a long lane, mid, and a hostage room.",
+    blurb: "Two bombsites, a house with stairs, mid, and a hostage room.",
     sky: "#d7b48a",
     fog: "#e4c49a",
     fogNear: 22,
@@ -54,8 +74,9 @@ export const maps = [
       wall([5, 0.7, 12.4], [2, 1.4, 2], "metal"),
       wall([-2, 0.55, -13.2], [3, 1.1, 1.2], "crate"),
       wall([4.2, 1, -14.2], [1.2, 2, 2.4], "sandstone"),
+      ...stairHouse(-18, 11),
     ],
-    lamps: [],
+    lamps: [[-16.6, 2.1, 11, "#ffd2a2"], [-16.8, 4.5, 9.2, "#ffd2a2"]],
     playerSpawns: [
       [0, 16],
       [-5, 15.4],
