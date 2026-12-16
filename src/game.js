@@ -2199,10 +2199,10 @@ export class Game {
       return;
     }
     if (mode === "slash") {
-      const u = 1 - this.slash / 0.34;
-      const swing = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
-      blade.rotation.set(rx - swing * 1.5, ry + swing * 0.55, rz + swing * 2.1);
-      blade.position.set(rest.x - swing * 0.1, rest.y + swing * 0.08, rest.z - swing * 0.2);
+      const sweep = Math.min(1, Math.max(0, 1 - this.slash / 0.46));
+      const flat = Math.sin(sweep * Math.PI);
+      blade.position.set(rest.x + 0.38 - sweep * 0.95, rest.y + 0.08, rest.z - flat * 0.14);
+      blade.rotation.set(rx + 0.1, ry + 0.15, rz - flat * 1.6);
       return;
     }
     blade.rotation.set(rx, ry, rz);
@@ -2341,6 +2341,10 @@ export class Game {
     this.viewRoot.rotation.x = -player.kick;
     this.viewRoot.rotation.y = 0;
     this.viewRoot.rotation.z = sliding ? 0.14 : 0;
+    if (weapon.id === "scythe" && this.slash > 0 && this.inspect <= 0) {
+      const sweep = Math.min(1, 1 - this.slash / 0.46);
+      this.viewRoot.rotation.y = (sweep - 0.5) * 0.22;
+    }
     if (weapon.id === "sniper" && this.inspect > 0) {
       const t = 1 - this.inspect / this.inspectDur;
       const rise = t < 0.2 ? t / 0.2 : t > 0.78 ? (1 - t) / 0.22 : 1;
@@ -2537,7 +2541,8 @@ export class Game {
     const melee = weapon.id === "knife" || weapon.id === "scythe";
     this.audio.shoot(melee ? "knife" : weapon.id);
     this.flash.intensity = melee ? 0 : 3.2;
-    if (melee) this.slash = 0.34;
+    if (weapon.id === "scythe") this.slash = 0.46;
+    else if (melee) this.slash = 0.34;
     if (weapon.scope && this.scoping && this.burstLeft <= 1) {
       this.aimToggle = false;
       this.scopeBreak = true;
@@ -2682,8 +2687,8 @@ export class Game {
     this.inspect = 0;
     this.burstLeft = 0;
     this.burstDir = null;
-    this.quick = 0.42;
-    this.slash = 0.34;
+    this.quick = 0.46;
+    this.slash = 0.46;
     this.shotCooldown = 0.48;
     this.confirmedHit = false;
     this.audio.shoot("knife");
@@ -2735,7 +2740,7 @@ export class Game {
     if (this.shotCooldown > 0 || !this.player.alive) return;
     const player = this.player;
     this.inspect = 0;
-    this.slash = 0.34;
+    this.slash = weapons[this.weaponIndex].id === "scythe" ? 0.46 : 0.34;
     this.shotCooldown = 0.55;
     const reach = weapons[this.weaponIndex].id === "scythe" ? 7.4 : 6.4;
     let best = null;
