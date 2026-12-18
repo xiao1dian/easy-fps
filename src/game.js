@@ -441,6 +441,45 @@ function poseSniperReload(group, progress, time) {
   return show;
 }
 
+function makeCrystalScythe(crystal) {
+  const scythe = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.96, 6), crystal);
+  shaft.position.set(0, -0.08, 0);
+  scythe.add(shaft);
+  const shape = new THREE.Shape();
+  shape.moveTo(0.02, 0.02);
+  shape.lineTo(-0.08, 0.14);
+  shape.lineTo(-0.05, 0.24);
+  shape.lineTo(-0.18, 0.16);
+  shape.lineTo(-0.15, 0.28);
+  shape.lineTo(-0.3, 0.18);
+  shape.lineTo(-0.27, 0.3);
+  shape.lineTo(-0.42, 0.16);
+  shape.lineTo(-0.4, 0.26);
+  shape.lineTo(-0.54, 0.08);
+  shape.lineTo(-0.5, 0.16);
+  shape.lineTo(-0.64, -0.02);
+  shape.lineTo(-0.72, -0.2);
+  shape.quadraticCurveTo(-0.42, 0.06, -0.14, 0.02);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.026,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.007,
+    bevelSegments: 1,
+    curveSegments: 6,
+  });
+  geo.translate(0, 0, -0.025);
+  const blade = new THREE.Mesh(geo, crystal);
+  blade.position.set(-0.01, 0.3, 0);
+  scythe.add(blade);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.06, 6), crystal);
+  collar.position.set(0, 0.32, 0);
+  scythe.add(collar);
+  return scythe;
+}
+
 function createViewModel(weaponId, skin, exclusive) {
   const group = new THREE.Group();
   const primary = makeMaterial(skin.primary, skin.metal, 0.38);
@@ -575,35 +614,28 @@ function createViewModel(weaponId, skin, exclusive) {
     const crystal = crystalMaterial();
     crystal.color.set("#d7f6ff");
     crystal.emissive.set("#7ecfff");
-    const scythe = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.026, 0.82, 6), crystal);
-    shaft.position.set(0, -0.02, 0);
-    scythe.add(shaft);
-    const blade = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.022, 5, 18, Math.PI * 1.2), crystal);
-    blade.position.set(0.05, 0.34, 0);
-    blade.rotation.z = 0.5;
-    scythe.add(blade);
+    const scythe = makeCrystalScythe(crystal);
     const shield = new THREE.Group();
-    shield.position.set(0.02, 0.08, 0);
+    shield.position.set(-0.32, 0.4, 0);
     shield.userData.shield = true;
     shield.userData.fast = true;
-    const fieldMat = auraMaterial("#7ecfff", 0.2);
+    const fieldMat = auraMaterial("#7ecfff", 0.16);
     fieldMat.userData.aura = false;
     const field = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), fieldMat);
-    field.scale.set(0.9, 1.85, 0.7);
+    field.scale.set(1.9, 0.72, 0.32);
     shield.add(field);
     for (let i = 0; i < 3; i += 1) {
       const rippleMat = auraMaterial(i % 2 ? "#b7e8ff" : "#f4fdff", 0.5);
       rippleMat.userData.aura = false;
-      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.15 + i * 0.025, 0.006, 6, 22), rippleMat);
-      ripple.rotation.x = Math.PI / 2;
-      ripple.userData.ripple = { offset: i / 3, axis: "y", from: -0.46, span: 1.0, speed: 2.4 };
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.006, 5, 18), rippleMat);
+      ripple.rotation.y = Math.PI / 2;
+      ripple.userData.ripple = { offset: i / 3, axis: "x", from: -0.62, span: 0.55, speed: 2.8 };
       shield.add(ripple);
     }
     scythe.add(shield);
-    scythe.position.set(0.24, 0.0, -0.5);
-    scythe.rotation.set(0.22, 0.18, -1.15);
-    scythe.scale.setScalar(1.05);
+    scythe.position.set(0.05, -0.12, -0.62);
+    scythe.rotation.set(0.15, -0.55, -0.72);
+    scythe.scale.setScalar(0.92);
     scythe.userData.rest = scythe.position.clone();
     scythe.userData.restX = scythe.rotation.x;
     scythe.userData.restY = scythe.rotation.y;
@@ -1246,14 +1278,11 @@ function addHeldGun(weaponId, crystal) {
     const crystal = crystalMaterial();
     crystal.color.set("#d7f6ff");
     crystal.emissive.set("#7ecfff");
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.42, 5), crystal);
-    shaft.rotation.x = Math.PI / 2;
-    shaft.position.set(0, 0.04, 0.16);
-    gun.add(shaft);
-    const blade = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.014, 5, 12, Math.PI * 1.15), crystal);
-    blade.rotation.y = Math.PI / 2;
-    blade.position.set(0, 0.08, 0.34);
-    gun.add(blade);
+    const scythe = makeCrystalScythe(crystal);
+    scythe.rotation.x = Math.PI / 2;
+    scythe.scale.setScalar(0.52);
+    scythe.position.set(0, 0.02, 0.34);
+    gun.add(scythe);
     const shield = new THREE.Group();
     shield.userData.shield = true;
     shield.userData.fast = true;
@@ -2475,6 +2504,7 @@ export class Game {
           const ripple = obj.userData.ripple;
           const travel = (time * (ripple.speed || 0.38) + ripple.offset) % 1;
           if (ripple.axis === "y") obj.position.y = ripple.from + travel * ripple.span;
+          else if (ripple.axis === "x") obj.position.x = ripple.from + travel * ripple.span;
           else obj.position.z = -0.46 + travel * 0.92;
           obj.material.opacity = Math.sin(travel * Math.PI) * 0.28;
         }
