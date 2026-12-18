@@ -582,82 +582,37 @@ function createViewModel(weaponId, skin, exclusive) {
     addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
   } else if (weaponId === "scythe") {
     const crystal = crystalMaterial();
-    crystal.color.set("#d9f6ff");
+    crystal.color.set("#d7f6ff");
     crystal.emissive.set("#7ecfff");
-    const ice = crystalMaterial();
-    ice.color.set("#f7fdff");
-    ice.emissive.set("#b7e8ff");
     const scythe = new THREE.Group();
-    const addShard = (x, y, z, size, sx, sy, sz, rx, ry, rz, mat) => {
-      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(size, 0), mat);
-      shard.scale.set(sx, sy, sz);
-      shard.position.set(x, y, z);
-      shard.rotation.set(rx, ry, rz);
-      scythe.add(shard);
-    };
-    for (let i = 0; i < 7; i += 1) {
-      const y = -0.34 + i * 0.1;
-      addShard(i % 2 ? 0.012 : -0.01, y, 0, 0.036, 0.4, 1.85, 0.36, 0.08, i * 0.7, 0.04, i % 2 ? ice : crystal);
-    }
-    for (let i = 0; i < 9; i += 1) {
-      const along = i / 8;
-      const ang = -0.15 + along * Math.PI * 1.15;
-      const radius = 0.24;
-      addShard(
-        Math.cos(ang) * radius,
-        0.32 + Math.sin(ang) * radius * 0.92,
-        0,
-        0.042,
-        2.15,
-        0.28,
-        0.46,
-        0,
-        0.15,
-        ang + Math.PI / 2,
-        i % 2 ? ice : crystal
-      );
-    }
-    addShard(Math.cos(Math.PI) * 0.24, 0.32 + Math.sin(Math.PI) * 0.22, 0, 0.05, 2.4, 0.36, 0.4, 0.1, 0.2, Math.PI / 2, ice);
-    addShard(0, -0.42, 0, 0.034, 0.8, 0.8, 0.8, 0.4, 0.2, 0.5, ice);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.026, 0.82, 6), crystal);
+    shaft.position.set(0, -0.02, 0);
+    scythe.add(shaft);
+    const blade = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.022, 5, 18, Math.PI * 1.2), crystal);
+    blade.position.set(0.05, 0.34, 0);
+    blade.rotation.z = 0.5;
+    scythe.add(blade);
     const shield = new THREE.Group();
-    shield.position.set(0.02, 0.04, 0);
+    shield.position.set(0.02, 0.08, 0);
     shield.userData.shield = true;
-    const fieldMat = auraMaterial("#9adfff", 0.16);
+    shield.userData.fast = true;
+    const fieldMat = auraMaterial("#7ecfff", 0.2);
     fieldMat.userData.aura = false;
-    const field = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 12), fieldMat);
-    field.scale.set(1.15, 2.35, 0.72);
+    const field = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), fieldMat);
+    field.scale.set(0.9, 1.85, 0.7);
     shield.add(field);
-    const veilMat = auraMaterial("#e7fbff", 0.1);
-    veilMat.userData.aura = false;
-    const veil = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), veilMat);
-    veil.scale.set(1.35, 2.55, 0.9);
-    shield.add(veil);
     for (let i = 0; i < 3; i += 1) {
-      const rippleMat = auraMaterial("#d7f6ff", 0.34);
+      const rippleMat = auraMaterial(i % 2 ? "#b7e8ff" : "#f4fdff", 0.5);
       rippleMat.userData.aura = false;
-      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.004, 6, 22), rippleMat);
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.15 + i * 0.025, 0.006, 6, 22), rippleMat);
       ripple.rotation.x = Math.PI / 2;
-      ripple.userData.ripple = { offset: i / 3, axis: "y", from: -0.5, span: 1.05 };
+      ripple.userData.ripple = { offset: i / 3, axis: "y", from: -0.46, span: 1.0, speed: 2.4 };
       shield.add(ripple);
     }
     scythe.add(shield);
-    for (let i = 0; i < 6; i += 1) {
-      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.014, 0), ice);
-      shard.userData.orbit = {
-        field: false,
-        angle: (i / 6) * Math.PI * 2,
-        radius: 0.2 + (i % 2) * 0.04,
-        z: -0.05 + (i % 3) * 0.05,
-        spin: i % 2 === 0 ? 0.55 : -0.4,
-        phase: i * 0.7,
-        size: 0.7,
-      };
-      poseOrbitCrystal(shard, i);
-      scythe.add(shard);
-    }
-    scythe.position.set(0.36, 0.06, -0.58);
-    scythe.rotation.set(0.06, 0.2, -0.18);
-    scythe.scale.setScalar(1.08);
+    scythe.position.set(0.24, 0.0, -0.5);
+    scythe.rotation.set(0.22, 0.18, -1.15);
+    scythe.scale.setScalar(1.05);
     scythe.userData.rest = scythe.position.clone();
     scythe.userData.restX = scythe.rotation.x;
     scythe.userData.restY = scythe.rotation.y;
@@ -1297,34 +1252,25 @@ function addHeldGun(weaponId, crystal) {
     handle.position.set(0, 0.01, 0.02);
     gun.add(handle);
   } else if (weaponId === "scythe") {
-    const ice = crystalMaterial();
-    ice.color.set("#f4fdff");
-    ice.emissive.set("#9ad8ff");
     const crystal = crystalMaterial();
-    crystal.color.set("#d7f4ff");
+    crystal.color.set("#d7f6ff");
     crystal.emissive.set("#7ecfff");
-    for (let i = 0; i < 5; i += 1) {
-      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.016, 0), i % 2 ? ice : crystal);
-      shard.scale.set(0.4, 1.3, 0.35);
-      shard.position.set(i % 2 ? 0.01 : -0.01, 0.02, 0.06 + i * 0.06);
-      shard.rotation.y = i * 0.5;
-      gun.add(shard);
-    }
-    for (let i = 0; i < 6; i += 1) {
-      const ang = -0.2 + (i / 5) * Math.PI * 1.1;
-      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.014, 0), crystal);
-      shard.scale.set(1.4, 0.35, 0.4);
-      shard.position.set(Math.cos(ang) * 0.08, 0.08 + Math.sin(ang) * 0.07, 0.32);
-      shard.rotation.z = ang;
-      gun.add(shard);
-    }
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.42, 5), crystal);
+    shaft.rotation.x = Math.PI / 2;
+    shaft.position.set(0, 0.04, 0.16);
+    gun.add(shaft);
+    const blade = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.014, 5, 12, Math.PI * 1.15), crystal);
+    blade.rotation.y = Math.PI / 2;
+    blade.position.set(0, 0.08, 0.34);
+    gun.add(blade);
     const shield = new THREE.Group();
     shield.userData.shield = true;
-    shield.position.set(0, 0.06, 0.2);
-    const fieldMat = auraMaterial("#8ecfff", 0.22);
+    shield.userData.fast = true;
+    shield.position.set(0, 0.05, 0.2);
+    const fieldMat = auraMaterial("#7ecfff", 0.22);
     fieldMat.userData.aura = false;
-    const field = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), fieldMat);
-    field.scale.set(0.7, 1.6, 1.8);
+    const field = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), fieldMat);
+    field.scale.set(0.7, 1.5, 1.7);
     shield.add(field);
     gun.add(shield);
   } else if (weaponId === "sniper" && crystal) {
@@ -2201,8 +2147,8 @@ export class Game {
     if (mode === "slash") {
       const sweep = Math.min(1, Math.max(0, 1 - this.slash / 0.46));
       const flat = Math.sin(sweep * Math.PI);
-      blade.position.set(rest.x + 0.38 - sweep * 0.95, rest.y + 0.08, rest.z - flat * 0.14);
-      blade.rotation.set(rx + 0.1, ry + 0.15, rz - flat * 1.6);
+      blade.position.set(rest.x + 0.2 - sweep * 0.5, rest.y + flat * 0.02, rest.z - flat * 0.08);
+      blade.rotation.set(rx, ry + (sweep - 0.5) * 0.8, rz - flat * 0.2);
       return;
     }
     blade.rotation.set(rx, ry, rz);
@@ -2432,14 +2378,20 @@ export class Game {
       glowRoots.forEach((root) => root.traverse((obj) => {
         if (obj.userData.orbit) poseOrbitCrystal(obj, time * (reloading ? 2.1 : 1));
         if (obj.userData.shield) {
-          obj.rotation.y = Math.sin(time * 0.9) * 0.28;
-          obj.rotation.z = time * 0.55;
-          const breathe = 1 + Math.sin(time * 2.1) * 0.05;
-          obj.scale.setScalar(breathe);
+          if (obj.userData.fast) {
+            obj.rotation.y = time * 3.2;
+            obj.rotation.z = time * 2.1;
+            obj.scale.setScalar(1 + Math.sin(time * 9) * 0.05);
+          } else {
+            obj.rotation.y = Math.sin(time * 0.9) * 0.28;
+            obj.rotation.z = time * 0.55;
+            const breathe = 1 + Math.sin(time * 2.1) * 0.05;
+            obj.scale.setScalar(breathe);
+          }
         }
         if (obj.userData.ripple) {
           const ripple = obj.userData.ripple;
-          const travel = (time * 0.38 + ripple.offset) % 1;
+          const travel = (time * (ripple.speed || 0.38) + ripple.offset) % 1;
           if (ripple.axis === "y") obj.position.y = ripple.from + travel * ripple.span;
           else obj.position.z = -0.46 + travel * 0.92;
           obj.material.opacity = Math.sin(travel * Math.PI) * 0.28;

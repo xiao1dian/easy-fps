@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=42";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=82";
+import { Game } from "./game.js?v=83";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
@@ -129,7 +129,7 @@ const ownedGuns = [
   { id: "pistol", name: "Viper-9", note: "Pistol" },
   { id: "revolver", name: "Revolver", note: "Revolver" },
   { id: "knife", name: "Karambit", exclusive: true, skinName: "Crystal", note: "Crystal karambit. Pick it as your melee.", primary: "#e7fbff", accent: "#7d4dff" },
-  { id: "scythe", name: "Scythe", exclusive: true, skinName: "Crystal", note: "Crystal shards and a light blue field. Right click dashes, even straight up.", primary: "#d7f6ff", accent: "#7ecfff" },
+  { id: "scythe", name: "Scythe", exclusive: true, skinName: "Crystal", note: "One crystal scythe, tilted, with a fast blue aura.", primary: "#d7f6ff", accent: "#7ecfff" },
 ];
 
 function paintCoins() {
