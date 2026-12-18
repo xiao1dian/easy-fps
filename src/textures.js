@@ -55,6 +55,42 @@ export function createTextures(THREE) {
       for (let y = 0; y < 256; y += 64) ctx.strokeRect(0, y, 256, 64);
       speckle(ctx, "#5e646b", 140, 0.35);
     }),
+    pave: canvasTexture(THREE, (ctx) => {
+      ctx.fillStyle = "#5c6166";
+      ctx.fillRect(0, 0, 256, 256);
+      const tones = ["#8b9094", "#7a8084", "#9aa0a4", "#6c7276", "#848a8e"];
+      for (let row = 0; row < 8; row += 1) {
+        const offset = row % 2 ? 18 : 0;
+        for (let col = -1; col < 8; col += 1) {
+          ctx.fillStyle = tones[(row * 3 + col + 8) % tones.length];
+          const x = offset + col * 36;
+          const y = row * 32;
+          ctx.fillRect(x + 3, y + 3, 30, 26);
+        }
+      }
+      speckle(ctx, "#3e4348", 30, 0.3);
+    }),
+    stone: canvasTexture(THREE, (ctx) => {
+      ctx.fillStyle = "#7e847f";
+      ctx.fillRect(0, 0, 256, 256);
+      const rowH = 48;
+      for (let row = 0; row < 6; row += 1) {
+        const offset = row % 2 ? 64 : 0;
+        for (let col = -1; col < 5; col += 1) {
+          ctx.fillStyle = (row + col) % 2 ? "#8d948e" : "#727874";
+          ctx.fillRect(offset + col * 128 + 4, row * rowH + 4, 120, rowH - 8);
+        }
+      }
+      ctx.strokeStyle = "rgba(42, 46, 44, 0.55)";
+      ctx.lineWidth = 4;
+      for (let y = 0; y <= 256; y += rowH) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+      }
+      speckle(ctx, "#3a403c", 24, 0.25);
+    }),
     brick: canvasTexture(THREE, (ctx) => {
       ctx.fillStyle = "#c9b6a6";
       ctx.fillRect(0, 0, 256, 256);

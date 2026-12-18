@@ -1,8 +1,8 @@
 import * as THREE from "./vendor/three.module.js";
-import { mapById } from "./maps.js?v=46";
+import { mapById } from "./maps.js?v=48";
 import { skinById, weaponSkins } from "./skins.js?v=41";
 import { weapons } from "./weapons.js?v=38";
-import { createTextures } from "./textures.js?v=2";
+import { createTextures } from "./textures.js?v=3";
 
 const RADIUS = 0.34;
 const STAND_H = 1.72;
