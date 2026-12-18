@@ -182,6 +182,133 @@ function darkMatterMaterial() {
   });
 }
 
+function caseHardenedGem() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#1a62c8";
+  ctx.fillRect(0, 0, 256, 256);
+  const pools = [
+    ["#3d92ff", 40, 36, 70],
+    ["#8ae4ff", 150, 60, 58],
+    ["#123f9a", 90, 150, 72],
+    ["#6d5cff", 188, 150, 42],
+    ["#ffd56a", 48, 190, 58],
+    ["#d8f4ff", 170, 28, 36],
+    ["#2f78e8", 210, 96, 50],
+    ["#ffe7a0", 124, 210, 48],
+    ["#49b0ff", 80, 80, 40],
+  ];
+  pools.forEach(([color, x, y, radius]) => {
+    const paint = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    paint.addColorStop(0, color);
+    paint.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = paint;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 0.45;
+  for (let i = 0; i < 7; i += 1) {
+    ctx.strokeStyle = i % 3 === 0 ? "#b7e6ff" : i % 3 === 1 ? "#123f86" : "#e2b85a";
+    ctx.lineWidth = 5 + (i % 2) * 3;
+    ctx.beginPath();
+    for (let x = 0; x <= 256; x += 12) {
+      const y = 18 + i * 34 + Math.sin(x * 0.045 + i) * 12;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({
+    map: texture,
+    color: "#d7ecff",
+    metalness: 0.92,
+    roughness: 0.08,
+    emissive: "#2a6dff",
+    emissiveMap: texture,
+    emissiveIntensity: 0.2,
+  });
+}
+
+function makeKarambit() {
+  const gem = caseHardenedGem();
+  const steel = makeMaterial("#e8eef6", 0.94, 0.1);
+  const gripMat = makeMaterial("#14161a", 0.42, 0.46);
+  const scaleMat = makeMaterial("#3a2618", 0.22, 0.6);
+  const knife = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0072, 12, 28), steel);
+  knife.add(ring);
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.026, 10), steel);
+  collar.position.set(0, 0.042, 0);
+  knife.add(collar);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.11, 0.016), gripMat);
+  grip.position.set(0, 0.108, 0);
+  knife.add(grip);
+  const scaleL = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.096, 0.02), scaleMat);
+  scaleL.position.set(-0.013, 0.108, 0);
+  const scaleR = scaleL.clone();
+  scaleR.position.x = 0.013;
+  knife.add(scaleL, scaleR);
+  [0.078, 0.142].forEach((y) => {
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0036, 0.0036, 0.034, 8), steel);
+    pin.rotation.z = Math.PI / 2;
+    pin.position.set(0, y, 0);
+    knife.add(pin);
+  });
+  const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.014, 0.02), steel);
+  bolster.position.set(0.004, 0.17, 0);
+  knife.add(bolster);
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(0.006, 0.016);
+  shape.lineTo(0.042, 0.05);
+  shape.lineTo(0.092, 0.036);
+  shape.lineTo(0.132, -0.006);
+  shape.lineTo(0.146, -0.048);
+  shape.lineTo(0.108, -0.086);
+  shape.lineTo(0.098, -0.052);
+  shape.lineTo(0.118, -0.016);
+  shape.lineTo(0.078, 0.012);
+  shape.lineTo(0.034, 0.018);
+  shape.lineTo(0.004, 0.004);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelThickness: 0.0016,
+    bevelSize: 0.0014,
+    bevelSegments: 1,
+    curveSegments: 2,
+  });
+  geo.translate(0, 0, -0.004);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * 16 + 0.2, uv.getY(i) * 16 + 0.55);
+  uv.needsUpdate = true;
+  const blade = new THREE.Mesh(geo, gem);
+  blade.position.set(0.008, 0.176, 0);
+  knife.add(blade);
+  const edge = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.02, 0.192, 0.006),
+      new THREE.Vector3(0.055, 0.214, 0.006),
+      new THREE.Vector3(0.1, 0.198, 0.006),
+      new THREE.Vector3(0.138, 0.15, 0.006),
+      new THREE.Vector3(0.118, 0.1, 0.006),
+    ]), 18, 0.0024, 5, false),
+    steel
+  );
+  knife.add(edge);
+  return knife;
+}
+
 function crystalMaterial() {
   const material = new THREE.MeshPhysicalMaterial({
     color: "#bff8ff",
@@ -542,66 +669,11 @@ function createViewModel(weaponId, skin, exclusive) {
     group.add(knife);
     group.userData.blade = knife;
   } else if (weaponId === "knife") {
-    const crystal = crystalMaterial();
-    const ice = crystalMaterial();
-    ice.color.set("#e7fbff");
-    ice.emissive.set("#b7e6ff");
-    const matter = darkMatterMaterial();
-    const knife = new THREE.Group();
-    const edgeSteel = makeMaterial("#f3f7fb", 0.95, 0.08);
-    edgeSteel.emissive = new THREE.Color("#d7f4ff");
-    edgeSteel.emissiveIntensity = 0.45;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0075, 12, 28), ice);
-    knife.add(ring);
-    const ringCore = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0035, 8, 24), matter);
-    knife.add(ringCore);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.108, 0.016), matter);
-    handle.position.set(0, 0.062, 0);
-    knife.add(handle);
-    const liner = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.098, 0.02), crystal);
-    liner.position.set(0, 0.062, 0);
-    knife.add(liner);
-    [0.028, 0.062, 0.096].forEach((y) => {
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.028, 8), ice);
-      pin.rotation.x = Math.PI / 2;
-      pin.position.set(0, y, 0);
-      knife.add(pin);
-    });
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.012, 0.022), ice);
-    guard.position.set(0.01, 0.118, 0);
-    knife.add(guard);
-    const clawRadius = 0.128;
-    const clawArc = Math.PI * 0.92;
-    const clawCenter = new THREE.Vector3(0, 0.11 - clawRadius, 0);
-    const placeClaw = (mesh, spin = 0) => {
-      mesh.position.copy(clawCenter);
-      mesh.rotation.z = Math.PI / 2 + spin;
-      mesh.scale.z = 0.28;
-      knife.add(mesh);
-    };
-    const claw = new THREE.Mesh(new THREE.TorusGeometry(clawRadius, 0.0075, 5, 48, clawArc), crystal);
-    placeClaw(claw);
-    const spine = new THREE.Mesh(new THREE.TorusGeometry(clawRadius + 0.006, 0.0028, 4, 40, clawArc * 0.9), matter);
-    placeClaw(spine, clawArc * 0.04);
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(clawRadius - 0.0055, 0.0018, 4, 44, clawArc * 0.78), edgeSteel);
-    placeClaw(edge, clawArc * 0.12);
-    const pointOnClaw = (t) => {
-      const ang = t * clawArc;
-      const lx = Math.cos(ang) * clawRadius;
-      const ly = Math.sin(ang) * clawRadius;
-      return new THREE.Vector3(clawCenter.x - ly, clawCenter.y + lx, 0);
-    };
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.042, 5), edgeSteel);
-    const tipPos = pointOnClaw(1);
-    const tipAng = clawArc;
-    const tipX = -Math.cos(tipAng);
-    const tipY = -Math.sin(tipAng);
-    tip.position.set(tipPos.x + tipX * 0.016, tipPos.y + tipY * 0.016, 0);
-    tip.rotation.z = tipAng + Math.PI / 2;
-    knife.add(tip);
+    const knife = makeKarambit();
     knife.position.set(0.02, 0.0, -0.22);
     knife.rotation.z = 2.35;
-    knife.scale.setScalar(1.75);
+    knife.scale.setScalar(1.85);
+    leftArm.visible = false;
     knife.userData.rest = knife.position.clone();
     knife.userData.restX = 0;
     knife.userData.restY = 0;
@@ -609,7 +681,6 @@ function createViewModel(weaponId, skin, exclusive) {
     knife.userData.karambit = true;
     group.add(knife);
     group.userData.blade = knife;
-    addCrystalAura(knife, { length: 0.08, centerZ: 0.02, rings: 2, count: 4, scale: 0.18 });
   } else if (weaponId === "scythe") {
     const crystal = crystalMaterial();
     crystal.color.set("#d7f6ff");
@@ -1255,16 +1326,11 @@ function createFighter(team, weaponId, flashy, variant) {
 function addHeldGun(weaponId, crystal) {
   const gun = new THREE.Group();
   if (weaponId === "knife" && crystal) {
-    const ice = crystalMaterial();
-    ice.color.set("#e7fbff");
-    ice.emissive.set("#b7e6ff");
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.006, 8, 16), ice);
-    ring.position.set(0, 0.02, 0.02);
-    gun.add(ring);
-    const claw = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.007, 6, 18, Math.PI * 0.9), ice);
-    claw.rotation.y = Math.PI / 2;
-    claw.position.set(0, 0.01, 0.12);
-    gun.add(claw);
+    const karambit = makeKarambit();
+    karambit.rotation.x = Math.PI / 2;
+    karambit.scale.setScalar(0.58);
+    karambit.position.set(0, 0.02, 0.18);
+    gun.add(karambit);
   } else if (weaponId === "knife") {
     const steel = makeMaterial("#c5ccd4", 0.55, 0.28);
     const handleMat = makeMaterial("#2a241c", 0.25, 0.72);
@@ -2423,8 +2489,8 @@ export class Game {
         const show = Math.sin(Math.min(1, t) * Math.PI);
         const smooth = t * t * (3 - 2 * t);
         if (blade.userData.karambit) {
-          blade.rotation.set(rx, ry + show * 0.7, rz + smooth * Math.PI * 4);
-          blade.position.set(rest.x - show * 0.06, rest.y + show * 0.12, rest.z + show * 0.04);
+          blade.rotation.set(rx + show * 0.4, ry + show * 0.35, rz + t * Math.PI * 8);
+          blade.position.set(rest.x - show * 0.02, rest.y + show * 0.1, rest.z - show * 0.06);
         } else {
           blade.rotation.set(rx + smooth * Math.PI * 2, ry + show * 0.35, rz);
           blade.position.set(rest.x, rest.y + show * 0.05, rest.z + show * 0.04);
