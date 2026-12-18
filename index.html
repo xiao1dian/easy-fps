@@ -128,6 +128,11 @@
       </section>
 
       <section>
+        <h2>How many</h2>
+        <div id="bot-count" class="choices"></div>
+      </section>
+
+      <section>
         <h2>Map</h2>
         <div id="map-list" class="cards"></div>
       </section>
@@ -164,6 +169,14 @@
           <input id="burst-sniper" type="checkbox" />
           Burst sniper. Your sniper holds 9 and fires 3 in a row. Each shot hits as hard as before.
         </label>
+        <label id="infinite-row" class="aim-toggle" hidden>
+          <input id="infinite-sniper" type="checkbox" />
+          Infinite sniper. Your sniper kills in one shot.
+        </label>
+        <label id="auto-row" class="aim-toggle" hidden>
+          <input id="auto-sniper" type="checkbox" />
+          Auto sniper. It fires when the crosshair touches an enemy.
+        </label>
       </section>
 
       <button id="play" type="button">Play</button>
@@ -179,7 +192,7 @@
         <li id="melee-help"><kbd>1</kbd> primary <kbd>2</kbd> secondary <kbd>3</kbd> knife</li>
         <li><kbd>Shift</kbd> walk</li>
         <li><kbd>Ctrl</kbd> crouch</li>
-        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>C</kbd> slide</li>
+        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>C</kbd> tackle slide</li>
         <li><kbd>V</kbd> inspect</li>
         <li id="f-help"><kbd>F</kbd> sniper inspect</li>
         <li id="dash-help" hidden><kbd>Right click</kbd> dash. Look up or hold space to dash up.</li>
@@ -221,6 +234,6 @@
     </div>
 
     <script src="./src/vendor/peerjs.min.js?v=41"></script>
-    <script type="module" src="./src/main.js?v=102"></script>
+    <script type="module" src="./src/main.js?v=107"></script>
   </body>
 </html>

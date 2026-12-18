@@ -55,6 +55,32 @@ export function createTextures(THREE) {
       for (let y = 0; y < 256; y += 64) ctx.strokeRect(0, y, 256, 64);
       speckle(ctx, "#5e646b", 140, 0.35);
     }),
+    brick: canvasTexture(THREE, (ctx) => {
+      ctx.fillStyle = "#c9b6a6";
+      ctx.fillRect(0, 0, 256, 256);
+      const tones = ["#9a4638", "#b15a40", "#8a3d36", "#a86a4e", "#7c3832"];
+      const bw = 64;
+      const bh = 32;
+      for (let row = 0; row < 8; row += 1) {
+        const offset = row % 2 ? -bw / 2 : 0;
+        for (let col = -1; col < 5; col += 1) {
+          ctx.fillStyle = tones[(row + col + 8) % tones.length];
+          ctx.fillRect(offset + col * bw + 3, row * bh + 3, bw - 6, bh - 6);
+        }
+      }
+      ctx.strokeStyle = "rgba(50, 24, 18, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(30, 18);
+      ctx.lineTo(58, 84);
+      ctx.lineTo(46, 150);
+      ctx.lineTo(90, 220);
+      ctx.moveTo(180, 40);
+      ctx.lineTo(210, 110);
+      ctx.lineTo(190, 200);
+      ctx.stroke();
+      speckle(ctx, "#3a221c", 40, 0.25);
+    }),
     sandstone: canvasTexture(THREE, (ctx) => {
       ctx.fillStyle = "#c7a57a";
       ctx.fillRect(0, 0, 256, 256);

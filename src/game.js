@@ -1,8 +1,8 @@
 import * as THREE from "./vendor/three.module.js";
-import { mapById } from "./maps.js?v=42";
+import { mapById } from "./maps.js?v=46";
 import { skinById, weaponSkins } from "./skins.js?v=41";
 import { weapons } from "./weapons.js?v=38";
-import { createTextures } from "./textures.js";
+import { createTextures } from "./textures.js?v=2";
 
 const RADIUS = 0.34;
 const STAND_H = 1.72;
@@ -23,23 +23,14 @@ const KILL_CASH = 300;
 const ROUND_WIN_CASH = 1000;
 const ROUND_LOSS_CASH = 500;
 
-function botRoster(rank) {
-  if (rank === "hard") {
-    return [
-      { name: "Hard", style: "hold", weapon: "sniper", rank: "hard" },
-      { name: "Hard", style: "hold", weapon: "sniper", rank: "hard" },
-    ];
-  }
-  if (rank === "easy") {
-    return [
-      { name: "Easy", style: "pistol", weapon: "pistol", rank: "easy" },
-      { name: "Easy", style: "pistol", weapon: "pistol", rank: "easy" },
-    ];
-  }
-  return [
-    { name: "Medium", style: "rifle", weapon: "rifle", rank: "medium" },
-    { name: "Medium", style: "rifle", weapon: "rifle", rank: "medium" },
-  ];
+function botRoster(rank, count) {
+  const n = clamp(count || 2, 1, 8);
+  const one = rank === "hard"
+    ? { name: "Hard", style: "hold", weapon: "sniper", rank: "hard" }
+    : rank === "easy"
+      ? { name: "Easy", style: "pistol", weapon: "pistol", rank: "easy" }
+      : { name: "Medium", style: "rifle", weapon: "rifle", rank: "medium" };
+  return Array.from({ length: n }, () => ({ ...one }));
 }
 
 function clamp(value, min, max) {
@@ -1308,16 +1299,39 @@ function setFighterWeapon(mesh, weaponId, crystal) {
   mesh.userData.weaponId = weaponId;
 }
 
-function poseFighter(mesh, phase, moving) {
+function poseFighter(mesh, phase, moving, tackling) {
   if (!mesh) return;
   const swing = Math.sin(phase) * (moving ? 0.7 : 0.05);
   const parts = mesh.userData;
+  if (tackling) {
+    parts.legL.rotation.x = -1.25;
+    parts.legR.rotation.x = -0.95;
+    if (parts.shinL) parts.shinL.rotation.x = 1.15;
+    if (parts.shinR) parts.shinR.rotation.x = 0.9;
+    if (parts.armL && !parts.handsUp) {
+      parts.armL.rotation.x = -1.55;
+      parts.armL.rotation.z = 1.05;
+    }
+    if (parts.armR && !parts.handsUp) {
+      parts.armR.rotation.x = -1.4;
+      parts.armR.rotation.z = -0.7;
+    }
+    if (parts.cape) parts.cape.rotation.x = 0.8;
+    return;
+  }
   parts.legL.rotation.x = swing;
   parts.legR.rotation.x = -swing;
   if (parts.shinL) parts.shinL.rotation.x = Math.max(0, -swing) * 0.5;
   if (parts.shinR) parts.shinR.rotation.x = Math.max(0, swing) * 0.5;
-  if (parts.armL && !parts.handsUp) parts.armL.rotation.x = -swing * 0.62;
-  if (parts.armR && !parts.handsUp) parts.armR.rotation.x = swing * 0.5;
+  if (parts.armL && !parts.handsUp) {
+    parts.armL.rotation.x = -swing * 0.62;
+    parts.armL.rotation.z = 0.18;
+  }
+  if (parts.armR && !parts.handsUp) {
+    const armed = parts.weaponId && parts.weaponId !== "none";
+    parts.armR.rotation.x = armed ? -1.15 + (moving ? Math.sin(phase) * 0.06 : 0) : swing * 0.5;
+    parts.armR.rotation.z = armed ? -0.18 : -0.12;
+  }
   if (parts.cape) {
     parts.cape.rotation.x = 0.05 + Math.sin(phase * 1.3) * (moving ? 0.16 : 0.04);
     parts.cape.rotation.z = Math.sin(phase * 0.6) * (moving ? 0.1 : 0.03);
@@ -1367,6 +1381,8 @@ export class Game {
     this.burstGap = 0;
     this.burstDir = null;
     this.burstSniper = false;
+    this.infiniteSniper = false;
+    this.autoSniper = false;
     this.nades = [];
     this.flashTime = 0;
     this.chat = [];
@@ -1374,6 +1390,8 @@ export class Game {
     this.playerName = "you";
     this.scene = null;
     this.solids = [];
+    this.ramps = [];
+    this.ladders = [];
     this.bots = [];
     this.effects = [];
     this.feed = [];
@@ -1528,6 +1546,8 @@ export class Game {
     this.skin = skin;
     this.crystal = Boolean(options.crystal);
     this.burstSniper = Boolean(options.burstSniper) && this.crystal;
+    this.infiniteSniper = Boolean(options.infiniteSniper) && this.crystal;
+    this.autoSniper = Boolean(options.autoSniper) && this.crystal;
     this.weaponSkins = options.weaponSkins || {};
     this.youScore = 0;
     this.botScore = 0;
@@ -1585,24 +1605,45 @@ export class Game {
     this.scene.add(floor);
 
     this.solids = [];
+    this.ramps = [];
+    this.ladders = map.ladders || [];
     for (const wall of map.walls) {
       const tex = this.textures[wall.t].clone();
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(Math.max(1, wall.s[0] / 2.4), Math.max(1, wall.s[1] / 2.4));
+      tex.repeat.set(Math.max(1, wall.s[0] / 2.2), Math.max(1, wall.s[1] / 2.2));
       tex.needsUpdate = true;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(wall.s[0], wall.s[1], wall.s[2]),
-        new THREE.MeshStandardMaterial({
-          map: tex,
-          roughness: wall.t === "metal" ? 0.55 : 0.92,
-          metalness: wall.t === "metal" ? 0.28 : 0.04,
-        })
-      );
+      const material = new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: wall.t === "metal" ? 0.55 : 0.92,
+        metalness: wall.t === "metal" ? 0.28 : 0.04,
+      });
+      if (wall.ramp) {
+        const [w, h, d] = wall.s;
+        const run = wall.ramp.startsWith("z") ? d : w;
+        const length = Math.hypot(h, run);
+        const angle = Math.atan2(h, run);
+        const geo = wall.ramp.startsWith("z")
+          ? new THREE.BoxGeometry(w, 0.22, length)
+          : new THREE.BoxGeometry(length, 0.22, d);
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.position.set(wall.p[0], wall.p[1], wall.p[2]);
+        if (wall.ramp === "z+") mesh.rotation.x = -angle;
+        if (wall.ramp === "z-") mesh.rotation.x = angle;
+        if (wall.ramp === "x+") mesh.rotation.z = angle;
+        if (wall.ramp === "x-") mesh.rotation.z = -angle;
+        this.scene.add(mesh);
+        const box = aabbOf(wall);
+        box.ramp = wall.ramp;
+        this.ramps.push(box);
+        continue;
+      }
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(wall.s[0], wall.s[1], wall.s[2]), material);
       mesh.position.set(wall.p[0], wall.p[1], wall.p[2]);
       this.scene.add(mesh);
       this.solids.push(aabbOf(wall));
     }
+    for (const ladder of this.ladders) this.addLadderMesh(ladder);
 
     for (const lamp of map.lamps) {
       const light = new THREE.PointLight(lamp[3], 1.6, 11, 2);
@@ -1684,11 +1725,17 @@ export class Game {
       remote.netAlive = true;
       this.bots.push(remote);
     } else {
+      const count = clamp(Number(options.botCount) || 2, 1, 8);
       const rank = options.botRank === "easy" || options.botRank === "hard" ? options.botRank : "medium";
-      botRoster(rank).forEach((loadout, i) => {
+      botRoster(rank, count).forEach((loadout, i) => {
         const spot = map.botSpawns[i % map.botSpawns.length];
         const jitter = i >= map.botSpawns.length ? 1.4 : 0;
-        const bot = this.makeBot(loadout, spot[0] + jitter, spot[1], i);
+        const bot = this.makeBot(
+          { ...loadout, name: count > 1 ? `${loadout.name} ${i + 1}` : loadout.name },
+          spot[0] + jitter,
+          spot[1],
+          i
+        );
         this.rollBotGear(bot);
         this.bots.push(bot);
       });
@@ -1713,7 +1760,6 @@ export class Game {
     this.bombSite = "A";
     this.hostages = [];
     this.markers = [];
-    if (map.sites) this.paintSites();
     if (this.mission !== "gunfight") this.startObjective();
 
     this.paintHotbar();
@@ -1983,17 +2029,18 @@ export class Game {
     const show = this.thirdPerson && this.player.alive && !this.scoping;
     mesh.visible = show || (!this.player.alive && this.thirdPerson);
     if (!mesh.visible) return;
+    const tackling = this.player.alive && this.player.slide > 0;
     mesh.position.set(this.player.x, this.player.y, this.player.z);
     mesh.rotation.y = this.player.yaw + Math.PI;
     if (!this.player.alive) {
       mesh.rotation.x += (1.2 - mesh.rotation.x) * 0.2;
       return;
     }
-    mesh.rotation.x = 0;
+    mesh.rotation.x = tackling ? 1.15 : 0;
     const crouch = this.player.height < STAND_H - 0.2;
-    mesh.scale.y = crouch ? this.player.height / STAND_H : 1;
-    this.playerPhase = (this.playerPhase || 0) + (dt || 0.016) * (moving ? 9 : 2);
-    poseFighter(mesh, this.playerPhase, moving);
+    mesh.scale.y = crouch && !tackling ? this.player.height / STAND_H : 1;
+    this.playerPhase = (this.playerPhase || 0) + (dt || 0.016) * (moving && !tackling ? 9 : 2);
+    poseFighter(mesh, this.playerPhase, moving && !tackling, tackling);
   }
 
   objectiveText() {
@@ -2220,6 +2267,14 @@ export class Game {
       }
     }
 
+    const onLadder = this.dash <= 0 ? this.touchLadder(player.x, player.z, player.y) : null;
+    const climbKey = Boolean(this.keys.KeyW || this.keys.KeyS || this.keys.Space);
+    const sidestep = Boolean(this.keys.KeyA || this.keys.KeyD);
+    if (onLadder && !sidestep && (climbKey || player.y > onLadder.y0 + 0.2)) {
+      player.vx = 0;
+      player.vz = 0;
+    }
+
     player.x += player.vx * dt;
     player.z += player.vz * dt;
     const step = this.stepFloor(player.x, player.z, player.y);
@@ -2243,12 +2298,33 @@ export class Game {
     }
 
     if (this.dash <= 0) player.vy -= GRAVITY * dt;
-    const prevY = player.y;
-    player.y += player.vy * dt;
-    const vertical = this.resolveVertical(player.x, player.z, player.y, prevY, player.height, player.vy);
-    player.y = vertical.y;
-    player.vy = vertical.vy;
-    player.onGround = vertical.onGround;
+    let climbing = false;
+    const ladder = this.dash <= 0 ? this.touchLadder(player.x, player.z, player.y) : null;
+    if (ladder) {
+      const up = (this.keys.KeyW || this.keys.Space ? 1 : 0) - (this.keys.KeyS ? 1 : 0);
+      if (up !== 0 || player.y > ladder.y0 + 0.12) {
+        climbing = true;
+        player.vy = up * 4.8;
+        player.y = clamp(player.y + up * 4.8 * dt, ladder.y0, ladder.y1);
+        player.onGround = player.y <= ladder.y0 + 0.05;
+        if (player.y >= ladder.y1 - 0.08 && up > 0) {
+          player.x += ladder.nx * 1.8;
+          player.z += ladder.nz * 1.8;
+          player.y = ladder.y1;
+          player.vy = 0;
+          player.onGround = true;
+          climbing = false;
+        }
+      }
+    }
+    if (!climbing) {
+      const prevY = player.y;
+      player.y += player.vy * dt;
+      const vertical = this.resolveVertical(player.x, player.z, player.y, prevY, player.height, player.vy);
+      player.y = vertical.y;
+      player.vy = vertical.vy;
+      player.onGround = vertical.onGround;
+    }
 
     const lookPitch = player.pitch + player.recoil;
     if (this.aimbot) this.snapAim();
@@ -2278,28 +2354,34 @@ export class Game {
     this.bob += dt * (moving ? 10 : 2);
     const sniperScope = this.scoping && weapon.scope;
     const sniperDrop = weapon.id === "sniper" ? 0.05 : 0;
+    const tackle = sliding ? 1 : 0;
     this.viewRoot.position.set(
       (sniperScope ? 0.16 : this.scoping ? 0.05 : 0.16) + Math.sin(this.bob) * (moving ? 0.008 : 0),
-      -0.1 - sniperDrop + (moving ? Math.abs(Math.cos(this.bob)) * 0.008 : 0) - player.kick * 0.02,
+      -0.1 - sniperDrop + (moving ? Math.abs(Math.cos(this.bob)) * 0.008 : 0) - player.kick * 0.02 - tackle * 0.18,
       (this.scoping && !sniperScope ? -0.32 : -0.48) - player.kick * 0.04
     );
     this.viewRoot.scale.setScalar(1.2);
-    this.viewRoot.rotation.x = -player.kick;
+    this.viewRoot.rotation.x = -player.kick - tackle * 0.72;
     this.viewRoot.rotation.y = 0;
-    this.viewRoot.rotation.z = sliding ? 0.14 : 0;
+    this.viewRoot.rotation.z = tackle * 0.48;
     if (weapon.id === "scythe" && this.slash > 0 && this.inspect <= 0) {
       const sweep = Math.min(1, 1 - this.slash / 0.46);
       this.viewRoot.rotation.y = (sweep - 0.5) * 0.22;
     }
-    if (weapon.id === "sniper" && this.inspect > 0) {
-      const t = 1 - this.inspect / this.inspectDur;
-      const rise = t < 0.2 ? t / 0.2 : t > 0.78 ? (1 - t) / 0.22 : 1;
-      const spin = t < 0.2 ? 0 : t > 0.78 ? 1 - (t - 0.78) / 0.22 : (t - 0.2) / 0.58;
-      this.viewRoot.rotation.z += rise * 1.05;
-      this.viewRoot.rotation.y = spin * 1.35;
-      this.viewRoot.position.y += rise * 0.07;
-      this.viewRoot.position.z += rise * 0.1;
-      this.viewRoot.position.x -= rise * 0.05;
+    if (weapon.id === "sniper") {
+      const myth = this.viewModels[this.weaponIndex]?.userData.mythicReload;
+      if (this.inspect > 0 && myth) this.poseSniperShow(myth, 1 - this.inspect / this.inspectDur);
+      else if (this.inspect > 0) {
+        const t = 1 - this.inspect / this.inspectDur;
+        const show = Math.sin(Math.min(1, t) * Math.PI);
+        this.viewRoot.rotation.z += show * 0.55;
+        this.viewRoot.rotation.y = show * 0.42;
+        this.viewRoot.position.y += show * 0.1;
+        this.viewRoot.position.x -= show * 0.08;
+      } else if (myth && this.reloadTimer <= 0) {
+        myth.sniper.rotation.set(0, 0, 0);
+        myth.sniper.position.copy(myth.sniperRest);
+      }
     }
     const blade = this.viewModels[this.weaponIndex].userData.blade;
     if (blade && weapon.id === "knife") {
@@ -2421,8 +2503,10 @@ export class Game {
   updateTrigger(dt) {
     this.tickBurst(dt);
     const weapon = weapons[this.weaponIndex];
-    const triggered = weapon.auto ? this.lmb : this.lmb && !this.held;
-    if (!this.lmb) this.held = false;
+    const lookShot = this.sniperOnTarget();
+    const pressed = this.lmb || lookShot;
+    const triggered = weapon.auto ? pressed : pressed && !this.held;
+    if (!pressed) this.held = false;
     if (this.burstLeft > 0) return;
     if (this.quick > 0) return;
     if (!triggered || this.shotCooldown > 0 || this.reloadTimer > 0 || this.inspect > 0 || !this.player.alive) return;
@@ -2594,7 +2678,7 @@ export class Game {
     if (fromPlayer) {
       for (const bot of this.bots) {
         if (!bot.alive) continue;
-        const actorHit = this.rayActor(origin, dir, bot, weapon.id === "knife" ? 1.05 : 0);
+        const actorHit = this.rayActor(origin, dir, bot, weapon.id === "knife" ? 1.05 : 0, fromPlayer && weapon.id === "sniper" && this.crystal ? 2 : 1);
         if (actorHit && actorHit.dist < limit) {
           limit = actorHit.dist;
           hit = { kind: "bot", bot, head: actorHit.head, dist: actorHit.dist };
@@ -2618,6 +2702,7 @@ export class Game {
     if (!hit) return;
     let damage = weapon.damage * this.falloff(hit.dist, weapon) * damageScale;
     if (hit.head) damage *= weapon.headMul;
+    if (fromPlayer && weapon.id === "sniper" && this.infiniteSniper) damage = 100000;
     if (hit.kind === "bot") this.damageBot(hit.bot, damage, hit.head);
     if (hit.kind === "player") this.damagePlayer(damage, ignore);
   }
@@ -2899,9 +2984,12 @@ export class Game {
       bot.yaw = bot.netYaw ?? bot.yaw;
       bot.height = bot.netH ?? bot.height;
       bot.alive = bot.netAlive ?? bot.alive;
+      const tackling = Boolean(bot.netSlide) && bot.alive;
       bot.mesh.position.set(bot.x, bot.y, bot.z);
       bot.mesh.rotation.y = bot.yaw + Math.PI;
-      bot.mesh.rotation.x = bot.alive ? 0 : 1.2;
+      bot.mesh.rotation.x = bot.alive ? (tackling ? 1.15 : 0) : 1.2;
+      bot.phase += dt * (tackling ? 4 : 6);
+      poseFighter(bot.mesh, bot.phase, false, tackling);
       if (bot.mesh.userData.sprite) bot.mesh.userData.sprite.visible = bot.alive;
       return;
     }
@@ -3087,14 +3175,14 @@ export class Game {
     return wall == null || wall > length - 0.25;
   }
 
-  rayActor(origin, dir, actor, extra = 0) {
+  rayActor(origin, dir, actor, extra = 0, scale = 1) {
     const feet = actor.y;
     const height = actor.height || STAND_H;
     const headPos = this.headPoint(actor);
-    const head = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, headPos.x, headPos.y, headPos.z, 0.16 + extra * 0.4);
+    const head = raySphere(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, headPos.x, headPos.y, headPos.z, (0.16 + extra * 0.4) * scale);
     const body = rayCapsule(
       origin.x, origin.y, origin.z, dir.x, dir.y, dir.z,
-      actor.x, actor.z, feet + 0.2, feet + height - 0.5, 0.28 + extra
+      actor.x, actor.z, feet + 0.2, feet + height - 0.5, (0.28 + extra) * scale
     );
     if (head == null && body == null) return null;
     if (head != null && (body == null || head <= body)) return { dist: head, head: true };
@@ -3105,6 +3193,10 @@ export class Game {
     let best = null;
     for (const box of this.solids) {
       const dist = rayBox(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, box, maxDist);
+      if (dist != null && (best == null || dist < best)) best = dist;
+    }
+    for (const box of this.ramps) {
+      const dist = this.rayRamp(origin, dir, box, maxDist);
       if (dist != null && (best == null || dist < best)) best = dist;
     }
     if (dir.y < -0.0001) {
@@ -3171,6 +3263,13 @@ export class Game {
       vy = 0;
       onGround = true;
     }
+    const ramp = this.rampSupport(x, z, Math.max(y, prevY));
+    if (ramp != null && vy <= 0.2 && y - ramp < 1.2 && ramp <= y + 0.95) {
+      y = ramp;
+      vy = 0;
+      onGround = true;
+      floor = Math.max(floor, ramp);
+    }
     const head = y + height;
     const prevHead = prevY + height;
     for (const box of this.solids) {
@@ -3181,6 +3280,97 @@ export class Game {
       }
     }
     return { y, vy, onGround };
+  }
+
+  rampTop(box, x, z) {
+    const spanZ = box.maxz - box.minz || 1;
+    const spanX = box.maxx - box.minx || 1;
+    let t = 0;
+    if (box.ramp === "z+") t = (z - box.minz) / spanZ;
+    else if (box.ramp === "z-") t = (box.maxz - z) / spanZ;
+    else if (box.ramp === "x+") t = (x - box.minx) / spanX;
+    else t = (box.maxx - x) / spanX;
+    return box.miny + clamp(t, 0, 1) * (box.maxy - box.miny);
+  }
+
+  rampSupport(x, z, feet) {
+    let support = null;
+    for (const box of this.ramps) {
+      if (!overlapXZ(x, z, RADIUS * 0.8, box)) continue;
+      const top = this.rampTop(box, x, z);
+      if (top > feet + 0.95 || top < feet - 1.25) continue;
+      if (support == null || top > support) support = top;
+    }
+    return support;
+  }
+
+  rayRamp(origin, dir, box, maxDist) {
+    const dist = rayBox(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, box, maxDist);
+    if (dist == null) return null;
+    const x = origin.x + dir.x * dist;
+    const y = origin.y + dir.y * dist;
+    const z = origin.z + dir.z * dist;
+    if (y > this.rampTop(box, x, z) + 0.3) return null;
+    return dist;
+  }
+
+  touchLadder(x, z, y) {
+    for (const ladder of this.ladders) {
+      const dx = x - ladder.x;
+      const dz = z - ladder.z;
+      if (dx * dx + dz * dz > 0.46 * 0.46) continue;
+      if (y < ladder.y0 - 0.2 || y > ladder.y1 + 0.08) continue;
+      return ladder;
+    }
+    return null;
+  }
+
+  addLadderMesh(ladder) {
+    const tex = this.textures.metal.clone();
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.35 });
+    const height = Math.max(0.4, ladder.y1 - ladder.y0);
+    const group = new THREE.Group();
+    const railGeo = new THREE.BoxGeometry(0.06, height, 0.06);
+    const left = new THREE.Mesh(railGeo, mat);
+    const right = new THREE.Mesh(railGeo, mat);
+    left.position.set(-0.18, ladder.y0 + height / 2, 0);
+    right.position.set(0.18, ladder.y0 + height / 2, 0);
+    group.add(left, right);
+    const rungs = Math.max(2, Math.floor(height / 0.42));
+    for (let i = 0; i <= rungs; i += 1) {
+      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.045, 0.045), mat);
+      rung.position.set(0, ladder.y0 + (height * i) / rungs, 0);
+      group.add(rung);
+    }
+    group.position.set(ladder.x, 0, ladder.z);
+    if (Math.abs(ladder.nx) > Math.abs(ladder.nz)) group.rotation.y = Math.PI / 2;
+    this.scene.add(group);
+  }
+
+  poseSniperShow(myth, t) {
+    const rest = myth.sniperRest;
+    const sniper = myth.sniper;
+    const lift = t < 0.2 ? t / 0.2 : t > 0.78 ? (1 - t) / 0.22 : 1;
+    const spin = t < 0.2 ? 0 : t > 0.78 ? 1 : (t - 0.2) / 0.58;
+    sniper.position.set(rest.x - lift * 0.12, rest.y + lift * 0.2, rest.z + lift * 0.32);
+    sniper.rotation.set(-lift * 0.35, spin * Math.PI * 2, lift * 0.2);
+  }
+
+  sniperOnTarget() {
+    if (!this.autoSniper || !this.player?.alive || this.inspect > 0 || this.reloadTimer > 0) return false;
+    const weapon = weapons[this.weaponIndex];
+    if (weapon.id !== "sniper") return false;
+    const player = this.player;
+    const origin = new THREE.Vector3(player.x, player.y + player.height - EYE_DROP, player.z);
+    const dir = lookDir(player.yaw, player.pitch);
+    const wall = this.closestBlock(origin, dir, weapon.range);
+    const limit = wall ?? weapon.range;
+    for (const bot of this.bots) {
+      if (!bot.alive) continue;
+      const hit = this.rayActor(origin, dir, bot, 0, 2);
+      if (hit && hit.dist < limit) return true;
+    }
+    return false;
   }
 
   canStand(x, y, z) {
@@ -3554,7 +3744,8 @@ export class Game {
       h: player.height,
       alive: player.alive,
       health: player.health,
-      w: weapons[this.weaponIndex].id,
+      w: this.quick > 0 ? "scythe" : weapons[this.weaponIndex].id,
+      slide: player.slide > 0.05 ? 1 : 0,
       showy: this.crystal ? 1 : 0,
       v: this.lookVariant || 0,
     });
@@ -3601,6 +3792,7 @@ export class Game {
       bot.netYaw = msg.yaw;
       bot.netH = msg.h;
       bot.netAlive = msg.alive;
+      bot.netSlide = msg.slide ? 1 : 0;
       bot.health = msg.health ?? bot.health;
       if (msg.w) bot.netWeapon = msg.w;
       if (msg.showy != null) bot.netShowy = Boolean(msg.showy);
@@ -3708,18 +3900,6 @@ export class Game {
       if (box.maxy - box.miny < 0.4 && box.miny > 3) continue;
       ctx.fillRect(toX(box.minx), toY(box.minz), (box.maxx - box.minx) * scale, (box.maxz - box.minz) * scale);
     }
-    if (this.layout?.sites) {
-      ctx.fillStyle = "#f2c14b";
-      for (const site of this.layout.sites) {
-        ctx.beginPath();
-        ctx.arc(toX(site.x), toY(site.z), 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    if (this.layout?.rescue && this.mission === "hostage") {
-      ctx.strokeStyle = "#7dffb3";
-      ctx.strokeRect(toX(this.layout.rescue.x) - 6, toY(this.layout.rescue.z) - 6, 12, 12);
-    }
     for (const hostage of this.hostages || []) {
       if (hostage.saved) continue;
       ctx.fillStyle = "#9ecbff";
@@ -3799,7 +3979,7 @@ export class Game {
         this.player.slide = 0.72;
         this.player.slideX = fx * -iz + rx * ix;
         this.player.slideZ = fz * -iz + rz * ix;
-        this.banner = "Slide";
+        this.banner = "Tackle";
         this.bannerTime = 0.45;
       }
     }
@@ -3910,6 +4090,8 @@ export class Game {
     this.camera.clear();
     this.scene = null;
     this.solids = [];
+    this.ramps = [];
+    this.ladders = [];
     this.bots = [];
     this.effects = [];
     this.nades = [];

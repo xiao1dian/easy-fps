@@ -1,6 +1,6 @@
-import { maps } from "./maps.js?v=42";
+import { maps } from "./maps.js?v=46";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=83";
+import { Game } from "./game.js?v=87";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
@@ -37,7 +37,8 @@ let primaryId = "rifle";
 let secondaryId = "pistol";
 let meleeId = "scythe";
 let missionId = "gunfight";
-const botCount = 1;
+let botCount = Number(localStorage.getItem("easy-fps-bot-count")) || 2;
+if (botCount < 1 || botCount > 8) botCount = 2;
 
 const primaries = [
   { id: "sniper", name: "Sniper", blurb: "Sniper" },
@@ -333,6 +334,22 @@ botLevels.forEach((level) => {
 });
 mark(botList, botRank);
 
+const botCounts = [1, 2, 3, 4, 6, 8];
+const botCountList = document.getElementById("bot-count");
+botCounts.forEach((count) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.id = String(count);
+  button.innerHTML = `<strong>1v${count}</strong><span>${count === 1 ? "One bot" : `${count} bots`}</span>`;
+  button.addEventListener("click", () => {
+    botCount = count;
+    localStorage.setItem("easy-fps-bot-count", String(count));
+    mark(botCountList, String(botCount));
+  });
+  botCountList.appendChild(button);
+});
+mark(botCountList, String(botCount));
+
 const play = document.getElementById("play");
 const roomStatus = document.getElementById("room-status");
 const aimHelp = document.getElementById("aim-help");
@@ -340,6 +357,10 @@ const aimRow = document.getElementById("aim-row");
 const aimKey = document.getElementById("aim-key");
 const burstSniper = document.getElementById("burst-sniper");
 const burstRow = document.getElementById("burst-row");
+const infiniteSniper = document.getElementById("infinite-sniper");
+const infiniteRow = document.getElementById("infinite-row");
+const autoSniper = document.getElementById("auto-sniper");
+const autoRow = document.getElementById("auto-row");
 const who = document.getElementById("who");
 let session = loadSession();
 let authMode = "login";
@@ -357,6 +378,20 @@ burstSniper.addEventListener("change", () => {
     return;
   }
   localStorage.setItem("easy-fps-burst", burstSniper.checked ? "1" : "0");
+});
+infiniteSniper.addEventListener("change", () => {
+  if (!isOwner()) {
+    infiniteSniper.checked = false;
+    return;
+  }
+  localStorage.setItem("easy-fps-infinite", infiniteSniper.checked ? "1" : "0");
+});
+autoSniper.addEventListener("change", () => {
+  if (!isOwner()) {
+    autoSniper.checked = false;
+    return;
+  }
+  localStorage.setItem("easy-fps-auto", autoSniper.checked ? "1" : "0");
 });
 
 function loadSession() {
@@ -420,11 +455,17 @@ function enterGame() {
   aimRow.hidden = !owner;
   aimKey.hidden = !owner;
   burstRow.hidden = !owner;
+  infiniteRow.hidden = !owner;
+  autoRow.hidden = !owner;
   if (!owner) {
     aimHelp.checked = false;
     burstSniper.checked = false;
+    infiniteSniper.checked = false;
+    autoSniper.checked = false;
   } else {
     burstSniper.checked = localStorage.getItem("easy-fps-burst") !== "0";
+    infiniteSniper.checked = localStorage.getItem("easy-fps-infinite") === "1";
+    autoSniper.checked = localStorage.getItem("easy-fps-auto") === "1";
   }
 }
 
@@ -493,6 +534,8 @@ function beginMatch(extra) {
     ownerAim: isOwner(),
     crystal: isOwner(),
     burstSniper: isOwner() && burstSniper.checked,
+    infiniteSniper: isOwner() && infiniteSniper.checked,
+    autoSniper: isOwner() && autoSniper.checked,
     loadout: { primary: primaryId, secondary: secondaryId, melee: isOwner() ? meleeId : "knife" },
     online: extra.online || false,
     spawn: extra.spawn || "host",
