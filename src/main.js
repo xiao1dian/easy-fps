@@ -1,6 +1,6 @@
 import { maps } from "./maps.js?v=48";
 import { exclusiveSniper, rollWeaponSkins, shopSkins, skinById } from "./skins.js?v=41";
-import { Game } from "./game.js?v=96";
+import { Game } from "./game.js?v=98";
 import { createAudio } from "./audio.js?v=42";
 
 function dummyAudio() {
@@ -130,7 +130,7 @@ const ownedGuns = [
   { id: "pistol", name: "Viper-9", note: "Pistol" },
   { id: "revolver", name: "Revolver", note: "Revolver" },
   { id: "knife", name: "Karambit", exclusive: true, skinName: "Blue Gem", note: "Factory new case hardened blue gem. Ring at the bottom. Press V to spin.", primary: "#1d6dff", accent: "#d7a84a" },
-  { id: "scythe", name: "Scythe", exclusive: true, skinName: "Crystal", note: "One crystal scythe, tilted, with a fast blue aura.", primary: "#d7f6ff", accent: "#7ecfff" },
+  { id: "scythe", name: "Scythe", exclusive: true, skinName: "Crystal", note: "Jagged crystal scythe. The blue aura runs down it like a river.", primary: "#d7f6ff", accent: "#7ecfff" },
 ];
 
 function paintCoins() {

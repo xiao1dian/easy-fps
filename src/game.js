@@ -568,42 +568,120 @@ function poseSniperReload(group, progress, time) {
   return show;
 }
 
+function riverMaterial() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, 64, 256);
+  const stream = ctx.createLinearGradient(0, 0, 64, 0);
+  stream.addColorStop(0, "rgba(40,140,255,0)");
+  stream.addColorStop(0.5, "rgba(170,235,255,0.45)");
+  stream.addColorStop(1, "rgba(40,140,255,0)");
+  ctx.fillStyle = stream;
+  ctx.fillRect(0, 0, 64, 256);
+  for (let i = 0; i < 4; i += 1) {
+    const y = 24 + i * 64;
+    const glow = ctx.createRadialGradient(32, y, 2, 32, y + 10, 42);
+    glow.addColorStop(0, "rgba(255,255,255,0.95)");
+    glow.addColorStop(0.4, "rgba(120,220,255,0.7)");
+    glow.addColorStop(1, "rgba(40,150,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, y - 36, 64, 78);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, 3);
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    color: "#d7f4ff",
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  material.userData.flow = "down";
+  material.userData.flowSpeed = 1.7;
+  material.userData.aura = false;
+  return material;
+}
+
 function makeCrystalScythe(crystal) {
   const scythe = new THREE.Group();
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 0.96, 6), crystal);
-  shaft.position.set(0, -0.08, 0);
-  scythe.add(shaft);
+  [
+    [0.0, -0.4, 0.072, 0.3, 0.12, 0.2],
+    [0.022, -0.16, 0.062, 0.28, -0.22, -0.18],
+    [-0.016, 0.08, 0.068, 0.28, 0.2, 0.24],
+    [0.018, 0.28, 0.055, 0.24, -0.16, 0.18],
+  ].forEach(([x, y, w, h, rx, rz]) => {
+    const chunk = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.72), crystal);
+    chunk.position.set(x, y, 0);
+    chunk.rotation.set(rx, 0.35, rz);
+    scythe.add(chunk);
+  });
+  [[0.05, -0.22, 0.04], [-0.045, -0.02, 0.035], [0.04, 0.18, 0.03]].forEach(([x, y, size]) => {
+    const thorn = new THREE.Mesh(new THREE.OctahedronGeometry(size, 0), crystal);
+    thorn.position.set(x, y, 0.02);
+    thorn.rotation.set(0.4, 0.2, 0.8);
+    scythe.add(thorn);
+  });
   const shape = new THREE.Shape();
-  shape.moveTo(0.02, 0.02);
-  shape.lineTo(-0.08, 0.14);
-  shape.lineTo(-0.05, 0.24);
-  shape.lineTo(-0.18, 0.16);
-  shape.lineTo(-0.15, 0.28);
-  shape.lineTo(-0.3, 0.18);
-  shape.lineTo(-0.27, 0.3);
-  shape.lineTo(-0.42, 0.16);
-  shape.lineTo(-0.4, 0.26);
-  shape.lineTo(-0.54, 0.08);
-  shape.lineTo(-0.5, 0.16);
-  shape.lineTo(-0.64, -0.02);
-  shape.lineTo(-0.72, -0.2);
-  shape.quadraticCurveTo(-0.42, 0.06, -0.14, 0.02);
+  shape.moveTo(0.04, 0.0);
+  shape.lineTo(0.0, 0.1);
+  shape.lineTo(-0.07, 0.04);
+  shape.lineTo(-0.12, 0.22);
+  shape.lineTo(-0.2, 0.08);
+  shape.lineTo(-0.26, 0.28);
+  shape.lineTo(-0.36, 0.1);
+  shape.lineTo(-0.42, 0.26);
+  shape.lineTo(-0.52, 0.06);
+  shape.lineTo(-0.58, 0.16);
+  shape.lineTo(-0.68, -0.02);
+  shape.lineTo(-0.76, -0.2);
+  shape.quadraticCurveTo(-0.4, 0.02, 0.02, -0.02);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.026,
+    depth: 0.02,
     bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.007,
+    bevelThickness: 0.003,
+    bevelSize: 0.002,
     bevelSegments: 1,
     curveSegments: 6,
   });
-  geo.translate(0, 0, -0.025);
+  geo.translate(0, 0, -0.012);
   const blade = new THREE.Mesh(geo, crystal);
-  blade.position.set(-0.01, 0.3, 0);
+  blade.position.set(-0.01, 0.32, 0);
   scythe.add(blade);
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.06, 6), crystal);
-  collar.position.set(0, 0.32, 0);
+  [[-0.12, 0.22], [-0.26, 0.28], [-0.42, 0.26], [-0.58, 0.16]].forEach(([x, y]) => {
+    const tooth = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), crystal);
+    tooth.scale.set(0.45, 1.15, 0.4);
+    tooth.position.set(x - 0.01, y + 0.32, 0);
+    tooth.rotation.set(0.2, 0.4, -0.6);
+    scythe.add(tooth);
+  });
+  const collar = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), crystal);
+  collar.scale.set(0.8, 0.55, 0.7);
+  collar.position.set(0.01, 0.34, 0);
+  collar.rotation.set(0.4, 0.2, 0.3);
   scythe.add(collar);
+  const flow = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.74, 0.1, 0.035),
+    new THREE.Vector3(-0.46, 0.5, 0.04),
+    new THREE.Vector3(-0.16, 0.58, 0.038),
+    new THREE.Vector3(0.03, 0.36, 0.045),
+    new THREE.Vector3(0.02, 0.08, 0.05),
+    new THREE.Vector3(-0.015, -0.2, 0.042),
+    new THREE.Vector3(0.02, -0.48, 0.03),
+  ]);
+  const river = new THREE.Mesh(new THREE.TubeGeometry(flow, 32, 0.012, 6, false), riverMaterial());
+  const coreMat = riverMaterial();
+  coreMat.opacity = 1;
+  coreMat.userData.flowSpeed = 2.3;
+  const core = new THREE.Mesh(new THREE.TubeGeometry(flow, 32, 0.005, 5, false), coreMat);
+  scythe.add(river, core);
   return scythe;
 }
 
@@ -686,24 +764,6 @@ function createViewModel(weaponId, skin, exclusive) {
     crystal.color.set("#d7f6ff");
     crystal.emissive.set("#7ecfff");
     const scythe = makeCrystalScythe(crystal);
-    const shield = new THREE.Group();
-    shield.position.set(-0.32, 0.4, 0);
-    shield.userData.shield = true;
-    shield.userData.fast = true;
-    const fieldMat = auraMaterial("#7ecfff", 0.16);
-    fieldMat.userData.aura = false;
-    const field = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), fieldMat);
-    field.scale.set(1.9, 0.72, 0.32);
-    shield.add(field);
-    for (let i = 0; i < 3; i += 1) {
-      const rippleMat = auraMaterial(i % 2 ? "#b7e8ff" : "#f4fdff", 0.5);
-      rippleMat.userData.aura = false;
-      const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.006, 5, 18), rippleMat);
-      ripple.rotation.y = Math.PI / 2;
-      ripple.userData.ripple = { offset: i / 3, axis: "x", from: -0.62, span: 0.55, speed: 2.8 };
-      shield.add(ripple);
-    }
-    scythe.add(shield);
     scythe.position.set(0.05, -0.12, -0.62);
     scythe.rotation.set(0.15, -0.55, -0.72);
     scythe.scale.setScalar(0.92);
@@ -1349,16 +1409,6 @@ function addHeldGun(weaponId, crystal) {
     scythe.scale.setScalar(0.52);
     scythe.position.set(0, 0.02, 0.34);
     gun.add(scythe);
-    const shield = new THREE.Group();
-    shield.userData.shield = true;
-    shield.userData.fast = true;
-    shield.position.set(0, 0.05, 0.2);
-    const fieldMat = auraMaterial("#7ecfff", 0.22);
-    fieldMat.userData.aura = false;
-    const field = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), fieldMat);
-    field.scale.set(0.7, 1.5, 1.7);
-    shield.add(field);
-    gun.add(shield);
   } else if (weaponId === "sniper" && crystal) {
     const ice = crystalMaterial();
     ice.color.set("#e7fbff");
@@ -2579,7 +2629,11 @@ export class Game {
         if (material.userData.crystal) material.emissiveIntensity = pulse;
         if (material.userData.mag) material.emissiveIntensity = (reloading ? 2.4 : 1.7) + Math.sin(time * 10) * 0.35;
         if (material.userData.aura) material.opacity = (reloading ? 0.28 : 0.14) + Math.sin(time * (reloading ? 10 : 1.8)) * 0.06;
-        if (material.userData.flow && material.map) material.map.offset.x = (time * (reloading ? 6 : 2.6)) % 1;
+        if (material.userData.flow && material.map) {
+          const speed = time * (reloading ? 6 : material.userData.flowSpeed || 2.6);
+          if (material.userData.flow === "down") material.map.offset.y = -(speed % 1);
+          else material.map.offset.x = speed % 1;
+        }
       }));
     }
 
